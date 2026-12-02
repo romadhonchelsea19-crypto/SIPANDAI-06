@@ -97,7 +97,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot, deleteField, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, onSnapshot, deleteField, updateDoc, getDoc, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const appId = 'sipandai-06-36543'; 
         const firebaseConfig = { apiKey: "AIzaSyAxXMEiorBbQoJO2YqW4TWdNm33X0lNsjY", authDomain: "sipandai-06-36543.firebaseapp.com", projectId: "sipandai-06-36543", storageBucket: "sipandai-06-36543.firebasestorage.app", messagingSenderId: "760127633818", appId: "1:760127633818:web:1ae67b75927bc1ed45e223" };
@@ -318,6 +318,7 @@
         function listenToCloudDatabase() {
             const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06', 'appState');
             const attRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data');
+            const attColRef = collection(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance');
             const bukuRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_bukuSaku', 'data');
             const assetRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_assets', 'backgrounds');
 
@@ -351,13 +352,35 @@
 
                     refreshUI();
                 }
-            });
+            }, (err) => console.error("Main snapshot error:", err));
 
-            onSnapshot(attRef, (snap) => {
-                if (snap.exists() && snap.data().attendance) {
-                    appState.attendance = snap.data().attendance;
-                    if(appState.user) refreshUI();
-                }
+            // BACA GABUNGAN LACI LAMA ('data') + LACI BULANAN ('month_YYYY-MM') ANTI PENUH 1 MB
+            onSnapshot(attColRef, (querySnap) => {
+                const mergedAttendance = {};
+                const docs = [];
+                querySnap.forEach(d => docs.push(d));
+                docs.sort((a, b) => (a.id === 'data' ? -1 : b.id === 'data' ? 1 : a.id.localeCompare(b.id)));
+                docs.forEach(d => {
+                    const data = d.data();
+                    if (data && data.attendance) {
+                        for (const dateKey in data.attendance) {
+                            mergedAttendance[dateKey] = {
+                                ...(mergedAttendance[dateKey] || {}),
+                                ...data.attendance[dateKey]
+                            };
+                        }
+                    }
+                });
+                appState.attendance = mergedAttendance;
+                if(appState.user) refreshUI();
+            }, (err) => {
+                console.warn("Fallback listener laci absensi:", err);
+                onSnapshot(attRef, (snap) => {
+                    if (snap.exists() && snap.data().attendance) {
+                        appState.attendance = snap.data().attendance;
+                        if(appState.user) refreshUI();
+                    }
+                }, (e) => console.error("Att fallback error:", e));
             });
 
             onSnapshot(bukuRef, (snap) => {
@@ -365,7 +388,7 @@
                     appState.bukuSaku = snap.data().bukuSaku;
                     if(appState.user) refreshUI();
                 }
-            });
+            }, (err) => console.error("BukuSaku snapshot error:", err));
 
             onSnapshot(assetRef, (snap) => {
                 if (snap.exists()) {
@@ -376,7 +399,53 @@
                     if (data.cardBgBack !== undefined && appState.settings.cardBgBack !== data.cardBgBack) { appState.settings.cardBgBack = data.cardBgBack; updated = true; }
                     if (updated && appState.currentView === 'pengaturan') renderPengaturan();
                 }
-            });
+            }, (err) => console.error("Asset snapshot error:", err));
+        }
+
+        // HELPER PENYIMPANAN ABSENSI PER BULAN (ANTI PENUH 1 MB + AUTO RE-AUTH & RETRY)
+        async function ensureCloudAuth() {
+            if (!auth.currentUser) {
+                await signInAnonymously(auth);
+            }
+        }
+
+        function getFriendlyCloudError(e) {
+            const code = e?.code || '';
+            const msg = (e?.message || '').toLowerCase();
+            if (code === 'permission-denied') return 'Izin Firebase ditolak (cek Rules Firebase / masa aktif Test Mode).';
+            if (code === 'unavailable' || msg.includes('offline') || msg.includes('network')) return 'Koneksi internet terputus.';
+            if (code === 'invalid-argument' || msg.includes('size') || msg.includes('maximum') || msg.includes('1,048,576')) return 'Memori dokumen penuh (1 MB).';
+            return code ? `Kode: ${code}` : 'Periksa koneksi internet.';
+        }
+
+        async function saveAttendanceToCloud(dateKey, dayEntries) {
+            await ensureCloudAuth();
+            const monthDocId = `month_${dateKey.substring(0, 7)}`;
+            const monthRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', monthDocId);
+            const legacyRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data');
+
+            try {
+                await setDoc(monthRef, { attendance: { [dateKey]: dayEntries } }, { merge: true });
+            } catch (firstErr) {
+                await new Promise(r => setTimeout(r, 800));
+                await ensureCloudAuth();
+                await setDoc(monthRef, { attendance: { [dateKey]: dayEntries } }, { merge: true });
+            }
+
+            // Sinkronkan diam-diam ke laci lama agar Portal Ortu & E-Rapot tetap ikut terbarui jika belum penuh
+            setDoc(legacyRef, { attendance: { [dateKey]: dayEntries } }, { merge: true }).catch(() => {});
+        }
+
+        async function deleteAttendanceFromCloud(dateKey, sId) {
+            await ensureCloudAuth();
+            const monthDocId = `month_${dateKey.substring(0, 7)}`;
+            const monthRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', monthDocId);
+            const legacyRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data');
+
+            await Promise.all([
+                updateDoc(monthRef, { [`attendance.${dateKey}.${sId}`]: deleteField() }).catch(() => {}),
+                updateDoc(legacyRef, { [`attendance.${dateKey}.${sId}`]: deleteField() }).catch(() => {})
+            ]);
         }
 
         window.saveDataToCloud = async (dataType = 'all') => {
@@ -2040,9 +2109,8 @@
             renderRecentScans();
 
             // Simpan ke Cloud di belakang layar agar tidak menahan antrean di Mode Gerbang Kilat
-            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data');
-            setDoc(docRef, { attendance: { [todayKey]: { [student.id]: { status: status, time: timeStr } } } }, { merge: true })
-                .catch(e => { console.error(e); UI.toast("Gagal menyimpan ke cloud!", "error"); });
+            saveAttendanceToCloud(todayKey, { [student.id]: { status: status, time: timeStr } })
+                .catch(e => { console.error(e); UI.toast(`Gagal menyimpan ke cloud! ${getFriendlyCloudError(e)}`, "error"); });
 
             if (appState.fastScanMode) {
                 if (status === 'Terlambat') {
@@ -2129,13 +2197,12 @@
             if (count === 0) { UI.toast("Semua siswa di kelas ini sudah diabsen!", "warning"); return; }
             
             try { 
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data'); 
-                await setDoc(docRef, { attendance: { [dateKey]: dayAttendance } }, { merge: true }); 
+                await saveAttendanceToCloud(dateKey, dayAttendance);
                 UI.toast(`${count} siswa berhasil ditandai HADIR!`, "success"); 
                 loadManualTable(); 
                 if (appState.currentView === 'dashboard') initDashboardCharts(); 
             } catch(e) { 
-                console.error(e); UI.toast("Gagal menyimpan ke cloud!", "error"); 
+                console.error(e); UI.toast(`Gagal menyimpan ke cloud! ${getFriendlyCloudError(e)}`, "error"); 
             }
         };
 
@@ -2169,24 +2236,19 @@
             if(!appState.attendance) appState.attendance = {}; 
             if(!appState.attendance[dateKey]) appState.attendance[dateKey] = {};
             
-            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data'); 
             let timeStr = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
             
             try { 
                 if(status === 'Hapus') { 
                     delete appState.attendance[dateKey][sId]; 
-                    try {
-                        await updateDoc(docRef, { [`attendance.${dateKey}.${sId}`]: deleteField() });
-                    } catch(e) {
-                        await setDoc(docRef, { attendance: { [dateKey]: appState.attendance[dateKey] || {} } }, { merge: true }); 
-                    }
+                    await deleteAttendanceFromCloud(dateKey, sId);
                 } else { 
                     appState.attendance[dateKey][sId] = { status: status, time: timeStr, manual: true }; 
-                    await setDoc(docRef, { attendance: { [dateKey]: { [sId]: { status: status, time: timeStr, manual: true } } } }, { merge: true }); 
+                    await saveAttendanceToCloud(dateKey, { [sId]: { status: status, time: timeStr, manual: true } }); 
                 } 
             } catch(e) { 
                 console.error(e);
-                UI.toast("Gagal menyimpan ke cloud!", "error");
+                UI.toast(`Gagal menyimpan ke cloud! ${getFriendlyCloudError(e)}`, "error");
                 return;
             }
             
