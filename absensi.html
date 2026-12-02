@@ -1107,11 +1107,11 @@
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div class="bg-white rounded-2xl shadow-sm border overflow-hidden flex flex-col h-[350px]">
-                        <div class="p-4 bg-blue-50 border-b border-blue-100 flex items-center justify-between"><h3 class="font-bold text-blue-800 uppercase tracking-wide text-sm"><i class="fas fa-star mr-2 text-blue-600"></i> Top 5 Karakter Terbaik</h3></div>
+                        <div class="p-4 bg-blue-50 border-b border-blue-100 flex items-center justify-between gap-2"><h3 class="font-bold text-blue-800 uppercase tracking-wide text-sm"><i class="fas fa-star mr-2 text-blue-600"></i> Top 5 Karakter Terbaik</h3><span class="text-[10px] font-bold text-blue-600 bg-blue-100/80 px-2 py-0.5 rounded-full shrink-0">Klik nama utk detail</span></div>
                         <div class="p-0 overflow-auto flex-1"><table class="w-full text-sm text-left"><thead class="bg-slate-50 text-slate-500 text-xs sticky top-0 z-10"><tr><th class="p-3">Nama Siswa</th><th class="p-3 text-center">Total Poin</th></tr></thead><tbody id="dash-table-top-karakter" class="divide-y divide-gray-100"></tbody></table></div>
                     </div>
                     <div class="bg-white rounded-2xl shadow-sm border overflow-hidden flex flex-col h-[350px]">
-                        <div class="p-4 bg-red-50 border-b border-red-100 flex items-center justify-between"><h3 class="font-bold text-red-800 uppercase tracking-wide text-sm"><i class="fas fa-exclamation-circle mr-2 text-red-600"></i> Perhatian Khusus (Poin < 100)</h3></div>
+                        <div class="p-4 bg-red-50 border-b border-red-100 flex items-center justify-between gap-2"><h3 class="font-bold text-red-800 uppercase tracking-wide text-sm"><i class="fas fa-exclamation-circle mr-2 text-red-600"></i> Perhatian Khusus (Poin < 100)</h3><span class="text-[10px] font-bold text-red-600 bg-red-100/80 px-2 py-0.5 rounded-full shrink-0">Klik nama utk detail</span></div>
                         <div class="p-0 overflow-auto flex-1"><table class="w-full text-sm text-left"><thead class="bg-slate-50 text-slate-500 text-xs sticky top-0 z-10"><tr><th class="p-3">Nama Siswa</th><th class="p-3 text-center">Total Poin</th></tr></thead><tbody id="dash-table-bottom-karakter" class="divide-y divide-gray-100"></tbody></table></div>
                     </div>
                 </div>
@@ -1172,9 +1172,9 @@
             characterList.slice(0, 5).forEach(c => {
                 if(c.poin <= 100) return; 
                 const berlianBtn = c.poin >= 150
-                    ? `<button onclick="unduhPiagamBerlian('${c.student.id}')" class="mt-1 bg-cyan-600 hover:bg-cyan-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold shadow-sm transition inline-flex items-center gap-1"><i class="fas fa-download"></i> Unduh Piagam</button>`
+                    ? `<button onclick="event.stopPropagation(); unduhPiagamBerlian('${c.student.id}')" class="mt-1 bg-cyan-600 hover:bg-cyan-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold shadow-sm transition inline-flex items-center gap-1"><i class="fas fa-download"></i> Unduh Piagam</button>`
                     : '';
-                htmlTop += `<tr class="hover:bg-blue-50"><td class="p-3 font-bold text-gray-800 text-xs">${c.student.name} <span class="text-[10px] text-gray-400 block">${c.student.class}</span></td><td class="p-3 text-center"><div class="flex flex-col items-center gap-1"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black border ${c.badge.pillClass}">${c.badge.label}</span><span class="bg-blue-100 text-blue-700 px-3 py-0.5 rounded-full text-xs font-black">⭐ ${c.poin}</span>${berlianBtn}</div></td></tr>`;
+                htmlTop += `<tr onclick="openBukuSakuHistoryModal('${c.student.id}')" class="hover:bg-blue-50 cursor-pointer transition group" title="Klik untuk lihat catatan Buku Saku"><td class="p-3 font-bold text-gray-800 text-xs"><div class="flex items-center justify-between gap-2"><div>${c.student.name} <span class="text-[10px] text-gray-400 block">${c.student.class}</span></div><i class="fas fa-chevron-right text-[10px] text-blue-300 group-hover:text-blue-600 transition"></i></div></td><td class="p-3 text-center"><div class="flex flex-col items-center gap-1"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black border ${c.badge.pillClass}">${c.badge.label}</span><span class="bg-blue-100 text-blue-700 px-3 py-0.5 rounded-full text-xs font-black">⭐ ${c.poin}</span>${berlianBtn}</div></td></tr>`;
             });
             if (htmlTop === '') htmlTop = `<tr><td colspan="2" class="p-6 text-center text-gray-400 font-bold bg-slate-50 h-32">Belum ada yang mencetak prestasi poin tambahan.</td></tr>`;
             if (document.getElementById('dash-table-top-karakter')) document.getElementById('dash-table-top-karakter').innerHTML = htmlTop;
@@ -1182,7 +1182,7 @@
             let htmlBottom = '';
             let bottomKarakter = [...characterList].sort((a, b) => a.poin - b.poin).filter(c => c.poin < 100).slice(0, 5);
             bottomKarakter.forEach(c => {
-                htmlBottom += `<tr class="hover:bg-red-50"><td class="p-3 font-bold text-gray-800 text-xs">${c.student.name} <span class="text-[10px] text-gray-400 block">${c.student.class}</span></td><td class="p-3 text-center"><div class="flex flex-col items-center gap-1"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black border ${c.badge.pillClass}">${c.badge.label}</span><span class="bg-red-100 text-red-700 px-3 py-0.5 rounded-full text-xs font-black">⭐ ${c.poin}</span></div></td></tr>`;
+                htmlBottom += `<tr onclick="openBukuSakuHistoryModal('${c.student.id}')" class="hover:bg-red-50 cursor-pointer transition group" title="Klik untuk lihat catatan Buku Saku"><td class="p-3 font-bold text-gray-800 text-xs"><div class="flex items-center justify-between gap-2"><div>${c.student.name} <span class="text-[10px] text-gray-400 block">${c.student.class}</span></div><i class="fas fa-chevron-right text-[10px] text-red-300 group-hover:text-red-600 transition"></i></div></td><td class="p-3 text-center"><div class="flex flex-col items-center gap-1"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-black border ${c.badge.pillClass}">${c.badge.label}</span><span class="bg-red-100 text-red-700 px-3 py-0.5 rounded-full text-xs font-black">⭐ ${c.poin}</span></div></td></tr>`;
             });
             if (htmlBottom === '') htmlBottom = `<tr><td colspan="2" class="p-6 text-center text-emerald-600 font-bold bg-emerald-50 h-32"><i class="fas fa-check-circle mr-1"></i> Semua siswa berkarakter baik (Poin aman).</td></tr>`;
             if (document.getElementById('dash-table-bottom-karakter')) document.getElementById('dash-table-bottom-karakter').innerHTML = htmlBottom;
@@ -1195,6 +1195,165 @@
             if(window.chartInstance2) window.chartInstance2.destroy(); const ctx2 = document.getElementById('dashAbsenChart2');
             if(isWali && ctx2) { document.getElementById('title-chart-2').innerHTML = `<i class="fas fa-chart-pie text-emerald-500 mr-2"></i> Distribusi Status Hari Ini`; window.chartInstance2 = new Chart(ctx2, { type: 'doughnut', data: { labels: ['Hadir Tepat', 'Terlambat', 'Sakit/Izin/Alpa', 'Belum Absen'], datasets: [{ data: [countHadir, countTelat, countSIA, countBelum], backgroundColor: ['#10b981', '#eab308', '#ef4444', '#cbd5e1'], borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'right' } } } }); } 
             else if (ctx2) { let classLabels = [...new Set(targetStds.map(s => s.class))].sort(); let classData = []; classLabels.forEach(c => { let stdsInClass = targetStds.filter(s => s.class === c); let hInClass = 0; if(appState.attendance[todayKey]) { stdsInClass.forEach(s => { if(appState.attendance[todayKey][s.id]) { let st = appState.attendance[todayKey][s.id].status; if(st === 'Hadir' || st === 'Terlambat') hInClass++; } }); } classData.push(stdsInClass.length > 0 ? Math.round((hInClass/stdsInClass.length)*100) : 0); }); window.chartInstance2 = new Chart(ctx2, { type: 'bar', data: { labels: classLabels, datasets: [{ label: '% Hadir', data: classData, backgroundColor: '#10b981', borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100, ticks: { callback: function(value){ return value + '%' } } } } } }); }
+        };
+
+        // ==========================================
+        // MODAL RIWAYAT CATATAN BUKU SAKU SISWA (DASBOR)
+        // ==========================================
+        window.closeBukuSakuHistoryModal = () => {
+            const modal = document.getElementById('bukusaku-history-modal');
+            if (modal) modal.remove();
+        };
+
+        window.openBukuSakuHistoryModal = (studentId) => {
+            const student = appState.students.find(s => s.id === studentId);
+            if (!student) return;
+
+            closeBukuSakuHistoryModal();
+
+            const records = (appState.bukuSaku && Array.isArray(appState.bukuSaku[studentId])) ? appState.bukuSaku[studentId] : [];
+            const poin = getStudentPoints(studentId);
+            const badge = getStudentBadge(poin);
+
+            let totalPlus = 0;
+            let totalMinus = 0;
+            records.forEach(r => {
+                const pts = parseInt(r.points) || 0;
+                if (pts >= 0) totalPlus += pts;
+                else totalMinus += pts;
+            });
+
+            const sorted = records
+                .map((r, idx) => ({ ...r, _origIdx: idx }))
+                .sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')) || String(b.date || '').localeCompare(String(a.date || '')));
+
+            const rawUrl = student.photoUrl || '';
+            const safePhoto = rawUrl.startsWith('http')
+                ? `https://wsrv.nl/?url=${rawUrl.replace(/^https?:\/\//, '')}&output=png`
+                : rawUrl;
+
+            const photoHtml = safePhoto
+                ? `<img src="${safePhoto}" crossorigin="anonymous" referrerpolicy="no-referrer" onerror="this.style.display='none'" class="w-12 h-14 rounded-xl object-cover border-2 border-white/70 shadow shrink-0 bg-white">`
+                : `<div class="w-12 h-14 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center text-lg font-black shrink-0"><i class="fas fa-user"></i></div>`;
+
+            const listHtml = sorted.length === 0
+                ? `<div class="p-8 text-center text-slate-400 text-xs font-bold"><i class="fas fa-book-open text-3xl mb-2 block opacity-40"></i>Belum ada catatan prestasi maupun pelanggaran.</div>`
+                : sorted.map(r => {
+                    const pts = parseInt(r.points) || 0;
+                    const isPos = pts >= 0;
+                    const recKey = r.id ? `id:${r.id}` : `idx:${r._origIdx}`;
+                    let dateFormatted = r.date || '-';
+                    if (r.date && r.date.includes('-')) {
+                        const [y, m, d] = r.date.split('-').map(Number);
+                        dateFormatted = new Date(y, m - 1, d).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+                    }
+                    return `
+                        <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition">
+                            <div class="flex items-start gap-3 min-w-0">
+                                <div class="w-9 h-9 rounded-xl flex items-center justify-center text-sm shrink-0 ${isPos ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'}">
+                                    <i class="fas ${isPos ? 'fa-star' : 'fa-exclamation-triangle'}"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-bold text-slate-800 leading-snug break-words">${r.reason || '-'}</p>
+                                    <p class="text-[11px] text-slate-400 font-mono mt-0.5">${dateFormatted}${r.time ? ' • ' + r.time + ' WITA' : ''}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-black ${isPos ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isPos ? '+' : ''}${pts}</span>
+                                <button type="button" onclick="confirmDeleteBukuSakuItem(this, '${studentId}', '${recKey.replace(/'/g, "\\'")}')" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition flex items-center justify-center text-xs" title="Hapus catatan ini">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+            const modal = document.createElement('div');
+            modal.id = 'bukusaku-history-modal';
+            modal.className = 'no-print fixed inset-0 z-[180] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in';
+            modal.onclick = (e) => { if (e.target === modal) closeBukuSakuHistoryModal(); };
+
+            modal.innerHTML = `
+                <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
+                    <div class="p-4 sm:p-5 bg-slate-900 text-white flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            ${photoHtml}
+                            <div class="min-w-0">
+                                <p class="text-[10px] font-bold uppercase tracking-widest text-blue-300">Riwayat Buku Saku</p>
+                                <h3 class="text-sm sm:text-base font-black uppercase truncate">${student.name}</h3>
+                                <p class="text-[11px] text-slate-300 font-semibold">Kelas ${student.class} • NISN: ${student.nis || '-'}</p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="closeBukuSakuHistoryModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition" title="Tutup">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <div class="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-black border ${badge.pillClass}">${badge.label}</span>
+                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-slate-800 text-white">⭐ ${poin} Poin</span>
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px] font-bold">
+                            <span class="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">+${totalPlus} Prestasi</span>
+                            <span class="text-rose-700 bg-rose-100 px-2 py-0.5 rounded-md">${totalMinus} Pelanggaran</span>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto divide-y divide-slate-100">
+                        ${listHtml}
+                    </div>
+
+                    <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+                        <span class="text-[10px] text-slate-400 font-semibold"><i class="fas fa-info-circle mr-1"></i> Klik ikon sampah 2x untuk menghapus salah input.</span>
+                        <button type="button" onclick="closeBukuSakuHistoryModal()" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition">Tutup</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        };
+
+        window.confirmDeleteBukuSakuItem = (btnEl, studentId, recKey) => {
+            if (btnEl.dataset.armed === '1') {
+                deleteBukuSakuRecord(studentId, recKey);
+                return;
+            }
+            btnEl.dataset.armed = '1';
+            btnEl.className = 'px-2.5 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition flex items-center justify-center text-[10px] font-black shadow-sm';
+            btnEl.innerHTML = 'Hapus?';
+            setTimeout(() => {
+                if (btnEl && document.body.contains(btnEl) && btnEl.dataset.armed === '1') {
+                    btnEl.dataset.armed = '0';
+                    btnEl.className = 'w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition flex items-center justify-center text-xs';
+                    btnEl.innerHTML = '<i class="fas fa-trash"></i>';
+                }
+            }, 4000);
+        };
+
+        window.deleteBukuSakuRecord = async (studentId, recKey) => {
+            if (!appState.bukuSaku || !Array.isArray(appState.bukuSaku[studentId])) return;
+
+            let updatedList = [...appState.bukuSaku[studentId]];
+            if (recKey.startsWith('id:')) {
+                const targetId = recKey.slice(3);
+                updatedList = updatedList.filter(r => String(r.id) !== targetId);
+            } else if (recKey.startsWith('idx:')) {
+                const targetIdx = parseInt(recKey.slice(4), 10);
+                if (!isNaN(targetIdx)) updatedList.splice(targetIdx, 1);
+            }
+
+            appState.bukuSaku[studentId] = updatedList;
+
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_bukuSaku', 'data');
+                await setDoc(docRef, { bukuSaku: { [studentId]: updatedList } }, { merge: true });
+                UI.toast('Catatan Buku Saku berhasil dihapus!', 'success');
+                openBukuSakuHistoryModal(studentId);
+                if (appState.currentView === 'dashboard') initDashboardCharts();
+            } catch (e) {
+                console.error(e);
+                UI.toast('Gagal menghapus catatan di Cloud!', 'error');
+            }
         };
 
         // ==========================================
