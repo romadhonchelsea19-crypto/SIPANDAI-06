@@ -1073,8 +1073,11 @@
                     <div class="p-0 overflow-auto flex-1"><table class="w-full text-sm text-left"><thead class="bg-slate-50 text-slate-500 text-xs sticky top-0 shadow-sm z-10"><tr><th class="p-3">Nama Siswa</th><th class="p-3 text-center">Total Telat</th></tr></thead><tbody id="dash-table-telat" class="divide-y divide-gray-100"></tbody></table></div>
                 </div>
                 <div class="bg-white rounded-2xl shadow-sm border overflow-hidden flex flex-col h-[400px]">
-                    <div class="p-4 bg-amber-100 border-b border-amber-200 flex items-center justify-between"><h3 class="font-bold text-amber-900 uppercase tracking-wide text-sm"><i class="fas fa-trophy mr-2 text-amber-600"></i> Bintang Disiplin Bulan Ini</h3></div>
-                    <div id="dash-bintang-disiplin" class="p-4 flex-1 flex flex-col items-center justify-center bg-gradient-to-b from-white to-amber-50 relative"></div>
+                    <div class="p-3.5 bg-amber-100 border-b border-amber-200 flex items-center justify-between gap-2">
+                        <h3 class="font-bold text-amber-900 uppercase tracking-wide text-xs sm:text-sm truncate"><i class="fas fa-trophy mr-1.5 text-amber-600"></i> Bintang Disiplin</h3>
+                        <select id="dash-bintang-month" onchange="renderBintangDisiplinCard()" class="bg-white border border-amber-300 text-amber-900 rounded-lg px-2 py-1 text-[11px] font-bold outline-none focus:border-amber-500 max-w-[145px]" title="Pilih Bulan Rekap Piagam"></select>
+                    </div>
+                    <div id="dash-bintang-disiplin" class="p-3 flex-1 overflow-y-auto flex flex-col bg-gradient-to-b from-white to-amber-50 relative"></div>
                 </div>
                 <div class="bg-white rounded-2xl shadow-sm border overflow-hidden flex flex-col h-[400px]">
                     <div class="p-4 bg-red-50 border-b border-red-100 flex items-center justify-between"><h3 class="font-bold text-red-800 uppercase tracking-wide text-sm"><i class="fas fa-user-clock mr-2"></i> Belum Diabsen</h3><span class="text-[10px] bg-red-200 text-red-800 px-2 py-1 rounded-full font-bold" id="dash-badge-belum">0 Siswa</span></div>
@@ -1184,26 +1187,7 @@
             if (htmlBottom === '') htmlBottom = `<tr><td colspan="2" class="p-6 text-center text-emerald-600 font-bold bg-emerald-50 h-32"><i class="fas fa-check-circle mr-1"></i> Semua siswa berkarakter baik (Poin aman).</td></tr>`;
             if (document.getElementById('dash-table-bottom-karakter')) document.getElementById('dash-table-bottom-karakter').innerHTML = htmlBottom;
 
-            let currentMonth = todayKey.substring(0, 7); let monthName = new Date(todayKey).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }); let activeDaysCount = 0; let hariAktif = {}; 
-            for(let date in appState.attendance) { if(date.startsWith(currentMonth)) { hariAktif[date] = true; } } activeDaysCount = Object.keys(hariAktif).length;
-            let kandidatBintang = null;
-            if (activeDaysCount >= 1) {
-                let siswaRajin = []; targetStds.forEach(s => {
-                    let hadirCount = 0; let telatSakitIzinAlpa = 0;
-                    for(let date in hariAktif) { if(appState.attendance[date] && appState.attendance[date][s.id]) { if(appState.attendance[date][s.id].status === 'Hadir') hadirCount++; else telatSakitIzinAlpa++; } else { telatSakitIzinAlpa++; } }
-                    if (hadirCount === activeDaysCount && telatSakitIzinAlpa === 0) { siswaRajin.push({ student: s, score: hadirCount }); }
-                });
-                if (siswaRajin.length > 0) { kandidatBintang = siswaRajin[0].student; }
-            }
-            const areaBintang = document.getElementById('dash-bintang-disiplin');
-            if (areaBintang) {
-                if (kandidatBintang) {
-                    let photoSrc = kandidatBintang.photoUrl || 'https://placehold.co/150x150/ffffff/64748b?text=Foto';
-                    areaBintang.innerHTML = `<div class="absolute top-0 right-0 w-32 h-32 bg-amber-200 rounded-bl-full opacity-20 -z-10"></div><img src="${photoSrc}" crossorigin="anonymous" onerror="this.onerror=null; this.src='https://placehold.co/150x150/ffffff/64748b?text=Foto';" class="w-24 h-24 md:w-32 md:h-32 object-cover rounded-full border-4 border-amber-400 shadow-lg mb-3 bg-white"><h4 class="font-black text-lg text-slate-800 text-center uppercase leading-tight">${kandidatBintang.name}</h4><p class="text-sm font-bold text-amber-600 mb-2">${kandidatBintang.class} | Hadir 100%</p><p class="text-[10px] text-gray-500 text-center px-4 mb-4">Tanpa rekor Terlambat, Sakit, Izin, ataupun Alpa bulan ini.</p><button onclick="cetakPiagam('${kandidatBintang.id}', ${activeDaysCount}, '${monthName}')" class="bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white px-5 py-2.5 rounded-xl font-bold shadow-md transition transform hover:scale-105 flex items-center text-sm w-full max-w-[200px] justify-center"><i class="fas fa-print mr-2"></i> Cetak Piagam</button>`;
-                } else {
-                    areaBintang.innerHTML = `<div class="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center w-full h-full flex flex-col items-center justify-center"><i class="fas fa-star-half-alt text-4xl text-gray-300 mb-3"></i><p class="text-sm font-bold text-gray-400">Belum ada kandidat Bintang Disiplin.</p><p class="text-xs text-gray-400 mt-2">Syarat: Hadir 100% tanpa Alpa, Sakit, Izin, maupun Terlambat pada bulan berjalan.</p></div>`;
-                }
-            }
+            renderBintangDisiplinCard();
 
             let labels7Days = []; let dataHadir7Days = []; let current = new Date(Date.now() - tzoffset);
             for(let i=6; i>=0; i--) { let d = new Date(current); d.setDate(d.getDate() - i); let dKey = d.toISOString().split('T')[0]; labels7Days.push(`${d.toLocaleDateString('id-ID', { weekday: 'short' })} (${d.getDate()})`); let hCount = 0; let totalTarget = targetStds.length; if(appState.attendance[dKey]) { targetStds.forEach(s => { if(appState.attendance[dKey][s.id]) { let st = appState.attendance[dKey][s.id].status; if(st === 'Hadir' || st === 'Terlambat') hCount++; } }); } dataHadir7Days.push(totalTarget > 0 ? Math.round((hCount/totalTarget)*100) : 0); }
@@ -1211,6 +1195,159 @@
             if(window.chartInstance2) window.chartInstance2.destroy(); const ctx2 = document.getElementById('dashAbsenChart2');
             if(isWali && ctx2) { document.getElementById('title-chart-2').innerHTML = `<i class="fas fa-chart-pie text-emerald-500 mr-2"></i> Distribusi Status Hari Ini`; window.chartInstance2 = new Chart(ctx2, { type: 'doughnut', data: { labels: ['Hadir Tepat', 'Terlambat', 'Sakit/Izin/Alpa', 'Belum Absen'], datasets: [{ data: [countHadir, countTelat, countSIA, countBelum], backgroundColor: ['#10b981', '#eab308', '#ef4444', '#cbd5e1'], borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'right' } } } }); } 
             else if (ctx2) { let classLabels = [...new Set(targetStds.map(s => s.class))].sort(); let classData = []; classLabels.forEach(c => { let stdsInClass = targetStds.filter(s => s.class === c); let hInClass = 0; if(appState.attendance[todayKey]) { stdsInClass.forEach(s => { if(appState.attendance[todayKey][s.id]) { let st = appState.attendance[todayKey][s.id].status; if(st === 'Hadir' || st === 'Terlambat') hInClass++; } }); } classData.push(stdsInClass.length > 0 ? Math.round((hInClass/stdsInClass.length)*100) : 0); }); window.chartInstance2 = new Chart(ctx2, { type: 'bar', data: { labels: classLabels, datasets: [{ label: '% Hadir', data: classData, backgroundColor: '#10b981', borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100, ticks: { callback: function(value){ return value + '%' } } } } } }); }
+        };
+
+        // ==========================================
+        // ARSIP BINTANG DISIPLIN PER BULAN (KUNCI BULAN BERJALAN)
+        // ==========================================
+        window.renderBintangDisiplinCard = () => {
+            const areaBintang = document.getElementById('dash-bintang-disiplin');
+            const monthSelect = document.getElementById('dash-bintang-month');
+            if (!areaBintang || !monthSelect || !appState.user) return;
+
+            const isWali = appState.user.role === 'Wali Kelas';
+            const targetStds = isWali
+                ? appState.students.filter(s => s.class === appState.user.assignedClass)
+                : appState.students;
+
+            const tzoffset = (new Date()).getTimezoneOffset() * 60000;
+            const nowLocal = new Date(Date.now() - tzoffset);
+            const todayKey = nowLocal.toISOString().split('T')[0];
+            const currentMonth = todayKey.substring(0, 7);
+
+            // Kumpulkan daftar bulan selesai (bulan lalu s/d 6 bulan terakhir + bulan yg punya data absensi)
+            const monthSet = new Set();
+            for (let date in (appState.attendance || {})) {
+                if (date && date.length >= 7 && Object.keys(appState.attendance[date] || {}).length > 0) {
+                    monthSet.add(date.substring(0, 7));
+                }
+            }
+            const baseNow = new Date();
+            for (let i = 1; i <= 6; i++) {
+                const d = new Date(baseNow.getFullYear(), baseNow.getMonth() - i, 1);
+                monthSet.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+            }
+            monthSet.add(currentMonth);
+
+            const prevDate = new Date(baseNow.getFullYear(), baseNow.getMonth() - 1, 1);
+            const defaultMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+            const prevSelected = monthSelect.value;
+
+            const completedMonths = Array.from(monthSet).filter(m => m < currentMonth).sort().reverse();
+            const allOptions = [...completedMonths, currentMonth];
+            const selectedMonth = (prevSelected && allOptions.includes(prevSelected)) ? prevSelected : defaultMonth;
+
+            monthSelect.innerHTML = allOptions.map(my => {
+                const [y, m] = my.split('-').map(Number);
+                const label = new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+                const suffix = my === currentMonth ? ' (Berjalan)' : '';
+                return `<option value="${my}" ${my === selectedMonth ? 'selected' : ''}>${label}${suffix}</option>`;
+            }).join('');
+
+            const [selY, selM] = selectedMonth.split('-').map(Number);
+            const monthName = new Date(selY, selM - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+            // 1. KUNCI BULAN BERJALAN: Sertifikat belum terbit sebelum bulan berakhir
+            if (selectedMonth >= currentMonth) {
+                areaBintang.innerHTML = `
+                    <div class="border-2 border-dashed border-amber-300 bg-white/80 rounded-xl p-5 text-center w-full h-full flex flex-col items-center justify-center">
+                        <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-xl mb-3">
+                            <i class="fas fa-hourglass-half"></i>
+                        </div>
+                        <p class="text-sm font-black text-amber-900">Rekap ${monthName} Masih Berjalan</p>
+                        <p class="text-xs text-gray-500 mt-2 leading-relaxed">
+                            Piagam Bintang Disiplin baru resmi terbit setelah bulan berakhir agar rekap 1 bulan penuh 100% akurat.
+                        </p>
+                        <p class="text-[11px] font-bold text-amber-700 mt-3 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+                            <i class="fas fa-arrow-up mr-1"></i> Pilih bulan lalu di pojok kanan atas untuk unduh arsip piagam.
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 2. HITUNG HARI AKTIF & SELURUH SISWA YANG BERHAK PADA BULAN TERPILIH
+            const hariAktif = {};
+            for (let date in (appState.attendance || {})) {
+                if (date.startsWith(selectedMonth) && Object.keys(appState.attendance[date] || {}).length > 0) {
+                    hariAktif[date] = true;
+                }
+            }
+            const activeDaysCount = Object.keys(hariAktif).length;
+
+            if (activeDaysCount === 0) {
+                areaBintang.innerHTML = `
+                    <div class="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center w-full h-full flex flex-col items-center justify-center">
+                        <i class="fas fa-calendar-times text-4xl text-gray-300 mb-3"></i>
+                        <p class="text-sm font-bold text-gray-500">Belum ada data absensi di bulan ${monthName}.</p>
+                        <p class="text-xs text-gray-400 mt-1">Pilih bulan lain pada pilihan bulan di atas.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const siswaRajin = [];
+            targetStds.forEach(s => {
+                let hadirCount = 0;
+                let tidakSempurna = 0;
+                for (let date in hariAktif) {
+                    if (appState.attendance[date] && appState.attendance[date][s.id]) {
+                        if (appState.attendance[date][s.id].status === 'Hadir') hadirCount++;
+                        else tidakSempurna++;
+                    } else {
+                        tidakSempurna++;
+                    }
+                }
+                if (hadirCount === activeDaysCount && tidakSempurna === 0) {
+                    siswaRajin.push(s);
+                }
+            });
+
+            siswaRajin.sort((a, b) => (a.class || '').localeCompare(b.class || '') || (a.name || '').localeCompare(b.name || ''));
+
+            if (siswaRajin.length === 0) {
+                areaBintang.innerHTML = `
+                    <div class="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center w-full h-full flex flex-col items-center justify-center">
+                        <i class="fas fa-star-half-alt text-4xl text-gray-300 mb-3"></i>
+                        <p class="text-sm font-bold text-gray-500">Tidak ada peraih Bintang Disiplin pada ${monthName}.</p>
+                        <p class="text-xs text-gray-400 mt-2">Syarat: Hadir 100% tepat waktu di seluruh ${activeDaysCount} hari efektif terekam tanpa Terlambat, Sakit, Izin, atau Alpa.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const listHtml = siswaRajin.map((s, idx) => {
+                const rawUrl = s.photoUrl || '';
+                const safePhoto = rawUrl.startsWith('http')
+                    ? `https://wsrv.nl/?url=${rawUrl.replace(/^https?:\/\//, '')}&output=png`
+                    : (rawUrl || 'https://placehold.co/80x80/fef3c7/b45309?text=★');
+
+                return `
+                    <div class="flex items-center justify-between gap-2.5 bg-white p-2.5 rounded-xl border border-amber-200/80 shadow-sm hover:border-amber-400 transition">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="text-[11px] font-black text-amber-700 w-5 text-center shrink-0">${idx + 1}.</span>
+                            <img src="${safePhoto}" crossorigin="anonymous" onerror="this.onerror=null; this.src='https://placehold.co/80x80/fef3c7/b45309?text=★';" class="w-9 h-9 rounded-full object-cover border-2 border-amber-300 shrink-0 bg-amber-50">
+                            <div class="min-w-0">
+                                <p class="text-xs font-black text-slate-800 uppercase truncate">${s.name}</p>
+                                <p class="text-[10px] font-bold text-amber-700">Kelas ${s.class} • 100% Hadir</p>
+                            </div>
+                        </div>
+                        <button onclick="cetakPiagam('${s.id}', ${activeDaysCount}, '${monthName}')" class="shrink-0 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold shadow-sm transition active:scale-95 flex items-center gap-1" title="Cetak Piagam ${monthName}">
+                            <i class="fas fa-print"></i> Piagam
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            areaBintang.innerHTML = `
+                <div class="w-full mb-2.5 px-3 py-2 rounded-xl bg-amber-100/80 border border-amber-200 flex items-center justify-between text-[11px] font-bold text-amber-900 shrink-0">
+                    <span><i class="fas fa-award text-amber-600 mr-1"></i> ${siswaRajin.length} Siswa Berhak</span>
+                    <span>${activeDaysCount} Hari Efektif</span>
+                </div>
+                <div class="w-full space-y-2 flex-1 overflow-y-auto pr-0.5">
+                    ${listHtml}
+                </div>
+            `;
         };
 
         // ==========================================
