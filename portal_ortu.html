@@ -530,13 +530,30 @@
                     <div class="flex items-center gap-3">
                         <div class="w-12 h-12 rounded-xl bg-white/70 flex items-center justify-center text-2xl shrink-0 shadow-sm">🏆</div>
                         <div>
-                            <h4 class="text-xs font-black uppercase tracking-wider">Bintang Disiplin Bulan Ini!</h4>
-                            <p class="text-[11px] font-semibold leading-snug mt-0.5">Luar biasa! Ananda mencatat rekor <b>100% Hadir Tepat Waktu</b> tanpa terlambat, sakit, izin, atau alpa di bulan ini.</p>
+                            <h4 id="bintang-banner-title" class="text-xs font-black uppercase tracking-wider">Bintang Disiplin!</h4>
+                            <p id="bintang-banner-desc" class="text-[11px] font-semibold leading-snug mt-0.5">Luar biasa! Ananda mencatat rekor <b>100% Hadir Tepat Waktu</b> tanpa terlambat, sakit, izin, atau alpa.</p>
                         </div>
                     </div>
                     <button onclick="downloadBintangCertificate()" class="w-full bg-amber-950 hover:bg-slate-900 text-amber-300 font-bold py-2.5 px-4 rounded-xl text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-2">
                         <i class="fas fa-award text-sm"></i> UNDUH PIAGAM BINTANG DISIPLIN (PNG)
                     </button>
+                </div>
+
+                <!-- ARSIP PIAGAM BINTANG DISIPLIN BULAN LALU (MUNCUL OTOMATIS JIKA ADA BULAN YANG TERCAPAI) -->
+                <div id="bintang-arsip-card" class="hidden rounded-2xl p-4 bg-amber-50/90 border border-amber-200 shadow-sm space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center text-sm shrink-0 shadow-sm">
+                                <i class="fas fa-trophy"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-xs font-black text-amber-950 uppercase tracking-wide">Arsip Piagam Bintang Disiplin</h4>
+                                <p class="text-[10px] text-amber-700 font-semibold">Piagam bulan sebelumnya yang sudah selesai terekap</p>
+                            </div>
+                        </div>
+                        <span id="bintang-arsip-count" class="text-[10px] font-black bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full shrink-0">0 Piagam</span>
+                    </div>
+                    <div id="bintang-arsip-list" class="space-y-2"></div>
                 </div>
 
                 <!-- FILTER BULAN -->
@@ -1743,13 +1760,22 @@
                 ? `Hadir ${presentTotal} dari ${totalRec} hari tercatat pada ${monthLabel}.`
                 : `Belum ada data kehadiran tercatat pada ${monthLabel}.`;
 
-            // Banner Bintang Disiplin
+            // Banner Bintang Disiplin (Terkunci untuk bulan yang masih berjalan; hanya terbit setelah bulan selesai)
+            const currentMonth = todayKey.substring(0, 7);
             const bintangBanner = document.getElementById('bintang-disiplin-banner');
-            if (activeDaysCount >= 1 && counts.Hadir === activeDaysCount && counts.Terlambat === 0 && counts.Sakit === 0 && counts.Izin === 0 && counts.Alpa === 0) {
+            const isCompletedMonth = monthKey < currentMonth;
+            if (isCompletedMonth && activeDaysCount >= 1 && counts.Hadir === activeDaysCount && counts.Terlambat === 0 && counts.Sakit === 0 && counts.Izin === 0 && counts.Alpa === 0) {
+                const titleEl = document.getElementById('bintang-banner-title');
+                const descEl = document.getElementById('bintang-banner-desc');
+                if (titleEl) titleEl.innerText = `Bintang Disiplin ${monthLabel}!`;
+                if (descEl) descEl.innerHTML = `Luar biasa! Ananda mencatat rekor <b>100% Hadir Tepat Waktu</b> di seluruh ${activeDaysCount} hari efektif pada <b>${monthLabel}</b>.`;
                 bintangBanner.classList.remove('hidden');
             } else {
                 bintangBanner.classList.add('hidden');
             }
+
+            // Arsip Piagam Bintang Disiplin untuk seluruh bulan lalu yang sudah selesai
+            renderBintangArchive(student, currentMonth);
 
             // Grafik Donat
             if (portalState.chartInstance) portalState.chartInstance.destroy();
@@ -1805,6 +1831,65 @@
                 }).join('');
             }
         };
+
+        // ==========================================
+        // ARSIP PIAGAM BINTANG DISIPLIN BULAN LALU
+        // ==========================================
+        function renderBintangArchive(student, currentMonth) {
+            const cardEl = document.getElementById('bintang-arsip-card');
+            const listEl = document.getElementById('bintang-arsip-list');
+            const countEl = document.getElementById('bintang-arsip-count');
+            if (!cardEl || !listEl || !student) return;
+
+            // Kelompokkan hari efektif terekam per bulan selesai (< currentMonth)
+            const monthDaysMap = {};
+            Object.keys(portalState.attendance || {}).forEach(dateKey => {
+                if (!dateKey || dateKey.length < 7) return;
+                const my = dateKey.substring(0, 7);
+                if (my >= currentMonth) return; // Kunci bulan berjalan
+                const dayObj = portalState.attendance[dateKey];
+                if (dayObj && Object.keys(dayObj).length > 0) {
+                    if (!monthDaysMap[my]) monthDaysMap[my] = [];
+                    monthDaysMap[my].push(dateKey);
+                }
+            });
+
+            const earnedMonths = [];
+            Object.keys(monthDaysMap).sort().reverse().forEach(my => {
+                const days = monthDaysMap[my];
+                let hadirCount = 0;
+                let imperfect = 0;
+                days.forEach(dKey => {
+                    const rec = portalState.attendance[dKey]?.[student.id];
+                    if (rec && rec.status === 'Hadir') hadirCount++;
+                    else imperfect++;
+                });
+                if (days.length >= 1 && hadirCount === days.length && imperfect === 0) {
+                    const [y, m] = my.split('-').map(Number);
+                    const label = new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+                    earnedMonths.push({ my, label, activeDays: days.length });
+                }
+            });
+
+            if (earnedMonths.length === 0) {
+                cardEl.classList.add('hidden');
+                return;
+            }
+
+            cardEl.classList.remove('hidden');
+            if (countEl) countEl.innerText = `${earnedMonths.length} Piagam`;
+            listEl.innerHTML = earnedMonths.map(item => `
+                <div class="flex items-center justify-between gap-2.5 bg-white p-2.5 rounded-xl border border-amber-200/80 shadow-sm">
+                    <div class="min-w-0">
+                        <p class="text-xs font-black text-slate-800 truncate">${item.label}</p>
+                        <p class="text-[10px] font-bold text-amber-700">100% Hadir Tepat Waktu (${item.activeDays} hari efektif)</p>
+                    </div>
+                    <button type="button" onclick="downloadBintangCertificate('${item.label.replace(/'/g, "\\'")}')" class="shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold shadow-sm transition active:scale-95 flex items-center gap-1">
+                        <i class="fas fa-download"></i> Unduh
+                    </button>
+                </div>
+            `).join('');
+        }
 
         // ==========================================
         // RENDER TAB 2: BUKU SAKU & LENCANA
@@ -2152,7 +2237,7 @@
         // ==========================================
         // GENERATOR PIAGAM BINTANG DISIPLIN (PNG HD)
         // ==========================================
-        window.downloadBintangCertificate = async () => {
+        window.downloadBintangCertificate = async (customMonthLabel = null) => {
             const student = getActiveStudent();
             if (!student) return;
 
@@ -2165,7 +2250,7 @@
             const wali = portalState.teachers.find(t => t.role === 'Wali Kelas' && t.assignedClass === student.class);
             const waliName = wali ? wali.name : `Wali Kelas ${student.class}`;
             const waliNip = (wali && wali.nip) ? wali.nip : "-";
-            const monthLabel = (portalState.bintangMonthLabel || 'Bulan Ini').toUpperCase();
+            const monthLabel = (customMonthLabel || portalState.bintangMonthLabel || 'Bulan Ini').toUpperCase();
 
             // Ambil logo otomatis dari Cloud E-Rapot/Pengaturan: Kiri Tut Wuri, Kanan Kota Manado
             const rawTutWuri = s.kopLogoKanan || TUT_WURI_LOGO_URL;
@@ -2283,7 +2368,7 @@
             ctx.fillText('🏆', 700, 833);
 
             const link = document.createElement('a');
-            link.download = `Piagam_Bintang_Disiplin_${student.name.replace(/[^a-zA-Z0-9]/g, '_')}.png`;
+            link.download = `Piagam_Bintang_Disiplin_${student.name.replace(/[^a-zA-Z0-9]/g, '_')}_${monthLabel.replace(/\s+/g, '_')}.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
             showToast("Piagam Bintang Disiplin berhasil diunduh!", "success");
