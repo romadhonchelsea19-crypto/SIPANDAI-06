@@ -956,7 +956,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const TUT_WURI_LOGO_URL = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/512px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
         const DEFAULT_CLASSES = ['IA', 'IB', 'II', 'IIIA', 'IIIB', 'IIIC', 'IVA', 'IVB', 'VA', 'VB', 'VC', 'VIA', 'VIB', 'VIC'];
@@ -1178,6 +1178,7 @@
         function listenToSchoolCloud() {
             const mainRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06', 'appState');
             const attRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data');
+            const attColRef = collection(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance');
             const bukuRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_bukuSaku', 'data');
             const portalCfgRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_portalConfig', 'config');
             const aspirationsRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_portalConfig', 'aspirations');
@@ -1196,17 +1197,14 @@
                         portalState.dataLoaded = true;
                         document.getElementById('global-loader').classList.add('hidden');
 
-                        renderSavedChildrenOnLogin();
-
                         const savedNisn = localStorage.getItem('sipandai06_parent_nisn');
-                        if (savedNisn) {
-                            const found = findStudentByNisn(savedNisn);
-                            if (found) {
-                                openStudentPortal(found);
-                                return;
-                            }
+                        const autoStudent = savedNisn ? findStudentByNisn(savedNisn) : null;
+                        if (autoStudent) {
+                            openStudentPortal(autoStudent);
+                        } else {
+                            renderSavedChildrenOnLogin();
+                            document.getElementById('login-screen').classList.remove('hidden');
                         }
-                        document.getElementById('login-screen').classList.remove('hidden');
                     } else if (portalState.activeStudentId) {
                         renderAllPortalData();
                     }
@@ -1217,14 +1215,39 @@
                 }
             });
 
-            onSnapshot(attRef, (snap) => {
-                if (snap.exists() && snap.data().attendance) {
-                    portalState.attendance = snap.data().attendance;
-                    if (portalState.activeStudentId) {
-                        populateMonthFilter();
-                        renderAttendanceSection();
+            // PANTAU LACI ABSENSI (GABUNGAN LACI LAMA 'data' + LACI BULANAN 'month_YYYY-MM')
+            onSnapshot(attColRef, (querySnap) => {
+                const mergedAttendance = {};
+                const docs = [];
+                querySnap.forEach(d => docs.push(d));
+                docs.sort((a, b) => (a.id === 'data' ? -1 : b.id === 'data' ? 1 : a.id.localeCompare(b.id)));
+                docs.forEach(d => {
+                    const data = d.data();
+                    if (data && data.attendance) {
+                        for (const dateKey in data.attendance) {
+                            mergedAttendance[dateKey] = {
+                                ...(mergedAttendance[dateKey] || {}),
+                                ...data.attendance[dateKey]
+                            };
+                        }
                     }
+                });
+                portalState.attendance = mergedAttendance;
+                if (portalState.activeStudentId) {
+                    populateMonthFilter();
+                    renderAttendanceSection();
                 }
+            }, (err) => {
+                console.warn("Fallback listener laci absensi:", err);
+                onSnapshot(attRef, (snap) => {
+                    if (snap.exists() && snap.data().attendance) {
+                        portalState.attendance = snap.data().attendance;
+                        if (portalState.activeStudentId) {
+                            populateMonthFilter();
+                            renderAttendanceSection();
+                        }
+                    }
+                });
             });
 
             onSnapshot(bukuRef, (snap) => {
