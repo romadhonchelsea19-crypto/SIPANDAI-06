@@ -158,7 +158,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // KELAS IVC TELAH DIHAPUS PERMANEN
         const SCHOOL_DATA = {
@@ -254,6 +254,7 @@
             const descRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_descriptions', 'data');
             // Laci Absensi Harian (Dari Aplikasi Absensi)
             const attRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance', 'data');
+            const attColRef = collection(db, 'artifacts', appId, 'public', 'data', 'sipandai06_attendance');
             // Laci Buku Saku Digital (Dari Aplikasi Absensi)
             const bukuRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_bukuSaku', 'data');
 
@@ -293,38 +294,64 @@
                     if (!appState.settings.reportTitle) appState.settings.reportTitle = "LAPORAN HASIL BELAJAR";
                     if (!appState.settings.semReportTitle) appState.settings.semReportTitle = `ASESMEN SUMATIF AKHIR SEMESTER ${(appState.settings.semester || 'Ganjil').toUpperCase()}`;
                     if (!appState.settings.midReportTitle) appState.settings.midReportTitle = "SUMATIF LINGKUP MATERI SEMESTER GANJIL";
-                    if (!appState.settings.printDate) appState.settings.printDate = "Manado, 18 Desember 2026";
-                    if (!appState.settings.midPrintDate) appState.settings.midPrintDate = "Manado, 24 Oktober 2026";
+                    if (!appState.settings.midPrintDate) appState.settings.midPrintDate = appState.settings.printDate;
 
                     const loginBgEl = document.getElementById('login-screen-bg');
-                    if(loginBgEl) loginBgEl.style.backgroundImage = `url('${appState.settings.loginBg}')`;
+                    if (loginBgEl) loginBgEl.style.backgroundImage = `url('${appState.settings.loginBg}')`;
                     const loginLogoEl = document.getElementById('login-main-logo');
-                    if(loginLogoEl) loginLogoEl.src = appState.settings.mainLogo;
+                    if (loginLogoEl) loginLogoEl.src = appState.settings.mainLogo;
 
                     if (appState.user) {
-                        if(appState.currentView === 'data-siswa') loadStudentTable();
-                        if(appState.currentView === 'data-guru') loadTeacherTable();
-                        if(appState.currentView === 'dashboard') { renderDashboard(); setTimeout(initDashboardCharts, 100); }
-                        if(appState.currentView === 'rekapitulasi') loadRekapTable();
-                        if(appState.currentView === 'pengaturan') renderPengaturan();
-                        
-                        const currentT = appState.teachers.find(t => t.id === appState.user.username);
-                        if (currentT && (currentT.profilePic !== appState.user.profilePic || currentT.name !== appState.user.name)) {
-                            appState.user.profilePic = currentT.profilePic; appState.user.name = currentT.name; renderHeader();
+                        const headerYearEl = document.getElementById('header-title-year');
+                        if (headerYearEl) headerYearEl.innerText = `Tahun Ajaran ${appState.settings.academicYear}`;
+                        if (appState.currentView === 'dashboard') { renderDashboard(); setTimeout(initDashboardCharts, 100); }
+                        else if (appState.currentView === 'data-siswa') loadStudentTable();
+                        else if (appState.currentView === 'data-guru') loadTeacherTable();
+                        else if (appState.currentView === 'input-nilai') loadGradeTable();
+                        else if (appState.currentView === 'nilai-keaktifan') loadKeaktifanTable();
+                        else if (appState.currentView === 'nilai-sikap') loadSikapTable();
+                        else if (appState.currentView === 'rekapitulasi') loadRekapTable();
+                        else if (appState.currentView === 'non-akademik') loadNonAkademikTable();
+                        else if (appState.currentView === 'rapot') generateRapot();
+                    }
+                } else {
+                    initMocks();
+                }
+            });
+
+            // PANTAU LACI ABSENSI (GABUNGAN LACI LAMA 'data' + LACI BULANAN 'month_YYYY-MM')
+            onSnapshot(attColRef, (querySnap) => {
+                const mergedAttendance = {};
+                const docs = [];
+                querySnap.forEach(d => docs.push(d));
+                docs.sort((a, b) => (a.id === 'data' ? -1 : b.id === 'data' ? 1 : a.id.localeCompare(b.id)));
+                docs.forEach(d => {
+                    const data = d.data();
+                    if (data && data.attendance) {
+                        for (const dateKey in data.attendance) {
+                            mergedAttendance[dateKey] = {
+                                ...(mergedAttendance[dateKey] || {}),
+                                ...data.attendance[dateKey]
+                            };
                         }
                     }
-                } else { 
-                    initMocks(); 
-                    console.warn("Menerima Snapshot kosong. Menunggu data server atau aksi pengguna...");
+                });
+                appState.attendance = mergedAttendance;
+                if (appState.user) {
+                    if (appState.currentView === 'non-akademik') loadNonAkademikTable();
+                    if (appState.currentView === 'rapot') generateRapot();
                 }
-            }, (error) => { console.error("Snapshot error:", error); initMocks(); });
-
-            // PANTAU LACI ABSENSI
-            onSnapshot(attRef, (snap) => {
-                if (snap.exists() && snap.data().attendance) {
-                    appState.attendance = snap.data().attendance;
-                    if(appState.user && appState.currentView === 'non-akademik') loadNonAkademikTable();
-                }
+            }, (err) => {
+                console.warn("Fallback listener laci absensi:", err);
+                onSnapshot(attRef, (snap) => {
+                    if (snap.exists() && snap.data().attendance) {
+                        appState.attendance = snap.data().attendance;
+                        if (appState.user) {
+                            if (appState.currentView === 'non-akademik') loadNonAkademikTable();
+                            if (appState.currentView === 'rapot') generateRapot();
+                        }
+                    }
+                });
             });
 
             // PANTAU LACI BUKU SAKU DIGITAL (BARU!)
@@ -679,8 +706,9 @@
                 </div>
 
                 <div id="print-area-nilai" class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                    <div class="p-4 border-b bg-slate-900 flex justify-between items-center text-white">
+                    <div class="p-4 border-b bg-slate-900 flex flex-wrap justify-between items-center gap-2 text-white">
                         <span class="font-semibold text-blue-400 font-poppins"><i class="fas fa-table mr-2"></i> <span id="table-title" class="text-white">Pilih Kelas & Mapel</span></span>
+                        <span class="text-[11px] bg-blue-500/20 text-blue-200 border border-blue-400/30 px-2.5 py-1 rounded-full hidden sm:inline-flex items-center gap-1.5 font-medium"><i class="fas fa-paste text-emerald-400"></i> Mendukung Copy-Paste dari Excel (Ctrl+V)</span>
                     </div>
                     <div id="table-scroll-wrapper" class="table-container overflow-x-auto w-full relative" style="max-height: 60vh;">
                         <table id="nilai-table-export" class="min-w-max w-full text-sm text-left border-collapse bg-white">
@@ -1150,6 +1178,105 @@
             recalculateAverage(el.dataset.s, el.dataset.sub); 
             saveDataToCloud('grades');
         };
+
+        // ============================================================
+        // SMART PASTE DARI EXCEL (NILAI AKADEMIK, KEAKTIFAN, & SIKAP)
+        // ============================================================
+        document.addEventListener('paste', (e) => {
+            const target = e.target;
+            if (!target || target.tagName !== 'INPUT' || target.type !== 'number' || target.readOnly) return;
+
+            const tbody = target.closest('tbody');
+            if (!tbody) return;
+            const tableType = tbody.id;
+            if (!['grade-table-body', 'keaktifan-table-body', 'sikap-table-body'].includes(tableType)) return;
+
+            const clipText = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+            if (!clipText) return;
+
+            const rawRows = clipText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+            while (rawRows.length > 0 && rawRows[rawRows.length - 1].trim() === '') {
+                rawRows.pop();
+            }
+            if (rawRows.length === 0) return;
+
+            const startTr = target.closest('tr');
+            const allRows = Array.from(tbody.querySelectorAll('tr'));
+            const startRowIdx = allRows.indexOf(startTr);
+            const startRowInputs = Array.from(startTr.querySelectorAll('input[type="number"]:not([readonly])'));
+            const startColIdx = startRowInputs.indexOf(target);
+            if (startRowIdx === -1 || startColIdx === -1) return;
+
+            e.preventDefault();
+
+            let filledCount = 0;
+            let skippedCount = 0;
+            const affectedPairs = new Map();
+
+            for (let r = 0; r < rawRows.length; r++) {
+                const tr = allRows[startRowIdx + r];
+                if (!tr) break;
+                const rowInputs = Array.from(tr.querySelectorAll('input[type="number"]:not([readonly])'));
+                const cols = rawRows[r].split('\t');
+
+                for (let c = 0; c < cols.length; c++) {
+                    const inp = rowInputs[startColIdx + c];
+                    if (!inp) break;
+
+                    const rawCell = cols[c].trim().replace(',', '.');
+                    const sId = inp.dataset.s;
+                    const sub = inp.dataset.sub;
+                    const f = inp.dataset.f;
+                    if (!sId || !sub || !f) continue;
+
+                    const gradeKey = tableType === 'keaktifan-table-body'
+                        ? `${sId}_${sub}_aktif_${f}`
+                        : (tableType === 'sikap-table-body' ? `${sId}_${sub}_sikap_${f}` : `${sId}_${sub}_${f}`);
+
+                    if (rawCell === '' || rawCell === '-') {
+                        inp.value = '';
+                        appState.grades[gradeKey] = '';
+                        affectedPairs.set(`${sId}|||${sub}`, { sId, sub });
+                        continue;
+                    }
+
+                    const num = parseFloat(rawCell);
+                    if (isNaN(num) || num < 0 || num > 100) {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    inp.value = String(num);
+                    appState.grades[gradeKey] = String(num);
+                    affectedPairs.set(`${sId}|||${sub}`, { sId, sub });
+                    filledCount++;
+                }
+            }
+
+            affectedPairs.forEach(({ sId, sub }) => {
+                const subjId = sub.replace(/[^a-zA-Z0-9]/g, '');
+                if (tableType === 'keaktifan-table-body') {
+                    const avg = getKeaktifanAvg(sId, sub);
+                    const cell = document.getElementById(`aktif_avg_${sId}_${subjId}`);
+                    if (cell) cell.innerText = avg !== null ? avg : '-';
+                } else if (tableType === 'sikap-table-body') {
+                    const avg = getSikapAvg(sId, sub);
+                    const cell = document.getElementById(`sikap_avg_${sId}_${subjId}`);
+                    if (cell) cell.innerText = avg !== null ? avg : '-';
+                }
+                recalculateAverage(sId, sub);
+            });
+
+            if (affectedPairs.size > 0) {
+                saveDataToCloud('grades');
+                if (filledCount > 1 || skippedCount > 0) {
+                    const extraMsg = skippedCount > 0 ? ` (${skippedCount} data tidak valid dilewati)` : '';
+                    UI.toast(`Berhasil menempel ${filledCount} nilai dari Excel!${extraMsg}`, 'success');
+                }
+            } else if (skippedCount > 0) {
+                UI.toast('Format nilai harus berupa angka 0-100!', 'error');
+            }
+        });
 
         function renderDeskripsi() {
             let availableSubjects = [];
