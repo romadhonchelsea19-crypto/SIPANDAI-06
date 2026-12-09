@@ -2170,10 +2170,13 @@
         window.resumeAfterSave = () => { if (window.lateTimeout) clearTimeout(window.lateTimeout); appState.scannedStudent = null; const overlay = document.getElementById('scanner-action-overlay'); if(overlay) overlay.style.display = 'none'; UI.show('scanner-idle'); window.isProcessingScan = false; };
 
         window.renderManual = () => {
-            let classOptions = '<option value="">-- Pilih Kelas --</option>'; if (appState.user.role === 'Wali Kelas') { classOptions = `<option value="${appState.user.assignedClass}">Kelas ${appState.user.assignedClass}</option>`; } else { classOptions += [...new Set(appState.students.map(s=>s.class))].sort().map(c => `<option value="${c}">Kelas ${c}</option>`).join(''); }
+            const baseStudents = filterStudentsByUserReligion(appState.students);
+            const relFilter = getReligionFilterForUser();
+            const relBadgeHtml = relFilter ? `<span class="mt-2 inline-flex items-center bg-blue-100 text-blue-800 border border-blue-200 px-3 py-1 rounded-full text-xs font-bold"><i class="fas fa-filter mr-1"></i> Filter Otomatis: Khusus Siswa Agama ${relFilter}</span>` : '';
+            let classOptions = '<option value="">-- Pilih Kelas --</option>'; if (appState.user.role === 'Wali Kelas') { classOptions = `<option value="${appState.user.assignedClass}">Kelas ${appState.user.assignedClass}</option>`; } else { classOptions += [...new Set(baseStudents.map(s=>s.class))].sort().map(c => `<option value="${c}">Kelas ${c}</option>`).join(''); }
             let tzoffset = (new Date()).getTimezoneOffset() * 60000; let localISOTime = (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
             let html = `
-            <div class="mb-6"><h2 class="text-2xl font-bold font-russo tracking-wide text-slate-800">Input Manual (Hadir/Telat/S/I/A)</h2><p class="text-sm text-gray-500 mt-1">Gunakan menu ini untuk siswa yang tidak bawa kartu, atau tidak masuk.</p></div>
+            <div class="mb-6"><h2 class="text-2xl font-bold font-russo tracking-wide text-slate-800">Input Manual (Hadir/Telat/S/I/A)</h2><p class="text-sm text-gray-500 mt-1">Gunakan menu ini untuk siswa yang tidak bawa kartu, atau tidak masuk.</p>${relBadgeHtml}</div>
             <div class="bg-white p-4 rounded-xl shadow-sm border mb-4 flex flex-col sm:flex-row gap-4 items-end">
                 <div class="flex-1 w-full"><label class="text-xs font-bold text-gray-500 uppercase tracking-wide block mb-1">Pilih Tanggal</label><input type="date" id="manual-date" value="${localISOTime}" onchange="loadManualTable()" class="w-full border p-2.5 rounded-lg font-bold bg-slate-50 outline-none h-[46px]"></div>
                 <div class="flex-1 w-full"><label class="text-xs font-bold text-gray-500 uppercase tracking-wide block mb-1">Pilih Kelas</label><select id="manual-class" onchange="loadManualTable()" class="w-full border p-2.5 rounded-lg font-bold bg-emerald-50 text-emerald-900 outline-none h-[46px]">${classOptions}</select></div>
@@ -2186,7 +2189,8 @@
         window.loadManualTable = () => {
             const dateKey = UI.val('manual-date'); const cls = UI.val('manual-class');
             if(!dateKey || !cls) { UI.html('manual-tbody', '<tr><td colspan="3" class="p-8 text-center text-gray-500 font-bold">Silakan pilih kelas terlebih dahulu.</td></tr>'); return; }
-            let stds = appState.students.filter(s => s.class === cls); stds.sort((a,b) => a.name.localeCompare(b.name)); let tbody = '';
+            let stds = filterStudentsByUserReligion(appState.students).filter(s => s.class === cls); stds.sort((a,b) => a.name.localeCompare(b.name)); let tbody = '';
+            if(stds.length === 0) { UI.html('manual-tbody', '<tr><td colspan="3" class="p-8 text-center text-gray-500 font-bold">Tidak ada siswa yang sesuai di kelas ini.</td></tr>'); return; }
             stds.forEach((s, i) => {
                 let currentStatus = ''; if(appState.attendance && appState.attendance[dateKey] && appState.attendance[dateKey][s.id]) { currentStatus = appState.attendance[dateKey][s.id].status; }
                 const btn = (type, color, label, icon) => {
@@ -2206,7 +2210,7 @@
         window.hadirkanSisaSiswa = async () => {
             const dateKey = UI.val('manual-date'); const cls = UI.val('manual-class');
             if(!dateKey || !cls) { UI.toast("Pilih tanggal & kelas terlebih dahulu!", "error"); return; }
-            let stds = appState.students.filter(s => s.class === cls); if(stds.length === 0) return;
+            let stds = filterStudentsByUserReligion(appState.students).filter(s => s.class === cls); if(stds.length === 0) return;
             
             if(!appState.attendance) appState.attendance = {}; 
             if(!appState.attendance[dateKey]) appState.attendance[dateKey] = {};
