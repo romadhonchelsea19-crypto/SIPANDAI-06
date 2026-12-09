@@ -2195,7 +2195,7 @@
         function renderNonAkademik() {
             let classOptions = appState.user.role === 'Wali Kelas' ? `<option value="${appState.user.assignedClass}">${appState.user.assignedClass}</option>` : '<option value="">-- Pilih Kelas --</option>' + SCHOOL_DATA.classes.map(c => `<option value="${c}">${c}</option>`).join('');
             let content = `
-                <h2 class="text-2xl font-bold mb-1 font-russo tracking-wide">Kehadiran, Ekstra & Catatan</h2>
+                <h2 class="text-2xl font-bold mb-1 font-russo tracking-wide">Kehadiran, Kokurikuler, Ekstra & Catatan</h2>
                 <p class="text-sm text-gray-500 mb-4"><i class="fas fa-link text-emerald-500 mr-1"></i> Data Sakit, Izin, dan Alpa <b>terkunci dan terisi otomatis</b> dari Aplikasi Absensi Harian.</p>
                 
                 <div class="bg-white p-4 rounded-xl border mb-4"><select id="filter-class-non" onchange="loadNonAkademikTable()" class="w-full sm:w-1/3 border p-2 font-bold">${classOptions}</select></div>
@@ -2203,8 +2203,8 @@
                     <div class="table-container overflow-x-auto w-full relative" style="max-height: 60vh;">
                         <table class="min-w-max w-full text-sm text-left border-collapse">
                             <thead class="text-xs text-white bg-slate-800 sticky-header">
-                                <tr><th rowspan="2" class="p-2 border sticky-col-header bg-slate-900 z-30">No</th><th rowspan="2" class="p-2 border sticky-col-header left-[40px] bg-slate-900 z-30">Nama Siswa</th><th colspan="3" class="p-2 border text-center bg-red-700">Ketidakhadiran (Otomatis)</th><th colspan="2" class="p-2 border text-center bg-green-700">Ekstra 1</th><th colspan="2" class="p-2 border text-center bg-teal-700">Ekstra 2 (P5)</th><th rowspan="2" class="p-2 border text-center bg-amber-600 min-w-[200px]">Catatan Wali Kelas</th></tr>
-                                <tr><th class="p-1 border text-center bg-red-600">S</th><th class="p-1 border text-center bg-red-600">I</th><th class="p-1 border text-center bg-red-600">A</th><th class="p-1 border text-center bg-green-600">Nama</th><th class="p-1 border text-center bg-green-600">Ket</th><th class="p-1 border text-center bg-teal-600">Nama</th><th class="p-1 border text-center bg-teal-600">Ket</th></tr>
+                                <tr><th rowspan="2" class="p-2 border sticky-col-header bg-slate-900 z-30">No</th><th rowspan="2" class="p-2 border sticky-col-header left-[40px] bg-slate-900 z-30">Nama Siswa</th><th colspan="3" class="p-2 border text-center bg-red-700">Ketidakhadiran (Otomatis)</th><th rowspan="2" class="p-2 border text-center bg-indigo-700 min-w-[230px]">Kokurikuler (Deskripsi)</th><th colspan="2" class="p-2 border text-center bg-green-700">Ekstrakurikuler 1</th><th colspan="2" class="p-2 border text-center bg-teal-700">Ekstrakurikuler 2 (Opsional)</th><th rowspan="2" class="p-2 border text-center bg-amber-600 min-w-[200px]">Catatan Wali Kelas</th></tr>
+                                <tr><th class="p-1 border text-center bg-red-600">S</th><th class="p-1 border text-center bg-red-600">I</th><th class="p-1 border text-center bg-red-600">A</th><th class="p-1 border text-center bg-green-600">Nama</th><th class="p-1 border text-center bg-green-600 min-w-[180px]">Keterangan</th><th class="p-1 border text-center bg-teal-600">Nama</th><th class="p-1 border text-center bg-teal-600 min-w-[160px]">Keterangan</th></tr>
                             </thead>
                             <tbody id="non-akademik-table-body"></tbody>
                         </table>
@@ -2226,11 +2226,12 @@
                     <td class="border p-1"><input type="number" readonly class="w-full text-center border p-1 bg-slate-100 text-slate-500 cursor-not-allowed font-bold" value="${att.Izin}" title="Otomatis ditarik dari Absensi Harian"></td>
                     <td class="border p-1"><input type="number" readonly class="w-full text-center border p-1 bg-slate-100 text-slate-500 cursor-not-allowed font-bold" value="${att.Alpa}" title="Otomatis ditarik dari Absensi Harian"></td>
                     
-                    <td class="border p-1"><input type="text" class="w-full border p-1" data-s="${s.id}" data-f="eks1_nama" value="${val('eks1_nama')}" oninput="saveNon(this)"></td>
-                    <td class="border p-1"><input type="text" class="w-full border p-1" data-s="${s.id}" data-f="eks1_ket" value="${val('eks1_ket')}" oninput="saveNon(this)"></td>
-                    <td class="border p-1"><input type="text" class="w-full border p-1" data-s="${s.id}" data-f="eks2_nama" value="${val('eks2_nama')}" oninput="saveNon(this)"></td>
-                    <td class="border p-1"><input type="text" class="w-full border p-1" data-s="${s.id}" data-f="eks2_ket" value="${val('eks2_ket')}" oninput="saveNon(this)"></td>
-                    <td class="border p-1"><textarea class="w-full border p-1 h-10" data-s="${s.id}" data-f="catatan" oninput="saveNon(this)">${val('catatan')}</textarea></td>
+                    <td class="border p-1"><textarea class="w-full border p-1.5 h-12 text-xs" placeholder="Tulis capaian kokurikuler..." data-s="${s.id}" data-f="kokurikuler" oninput="saveNon(this)">${val('kokurikuler')}</textarea></td>
+                    <td class="border p-1"><input type="text" class="w-full border p-1" placeholder="Pramuka" data-s="${s.id}" data-f="eks1_nama" value="${val('eks1_nama')}" oninput="saveNon(this)"></td>
+                    <td class="border p-1"><textarea class="w-full border p-1 h-12 text-xs" placeholder="Keterangan ekstra 1..." data-s="${s.id}" data-f="eks1_ket" oninput="saveNon(this)">${val('eks1_ket')}</textarea></td>
+                    <td class="border p-1"><input type="text" class="w-full border p-1" placeholder="Opsional..." data-s="${s.id}" data-f="eks2_nama" value="${val('eks2_nama')}" oninput="saveNon(this)"></td>
+                    <td class="border p-1"><textarea class="w-full border p-1 h-12 text-xs" placeholder="Opsional..." data-s="${s.id}" data-f="eks2_ket" oninput="saveNon(this)">${val('eks2_ket')}</textarea></td>
+                    <td class="border p-1"><textarea class="w-full border p-1 h-12 text-xs" data-s="${s.id}" data-f="catatan" oninput="saveNon(this)">${val('catatan')}</textarea></td>
                 </tr>`;
             }); UI.html('non-akademik-table-body', rows);
         };
@@ -2351,6 +2352,30 @@
             let safeSchoolName = (appState.settings.schoolName || '').replace(/ /g, '&nbsp;');
             let printDateStr = isMid ? (appState.settings.midPrintDate || appState.settings.printDate) : appState.settings.printDate;
 
+            const kokuText = (appState.grades[`${sId}_kokurikuler`] || '').trim() || '-';
+            const eks1Nama = (appState.grades[`${sId}_eks1_nama`] || '').trim() || 'Pramuka';
+            const eks1Ket = val('eks1_ket');
+            const eks2NamaRaw = (appState.grades[`${sId}_eks2_nama`] || '').trim();
+            const eks2KetRaw = (appState.grades[`${sId}_eks2_ket`] || '').trim();
+
+            const buildEkstraRows = (pad, fSize) => {
+                let r = `
+                    <tr>
+                        <td width="7%" style="border:1px solid black; padding:${pad}; text-align:center; vertical-align:top; font-size:${fSize};">1</td>
+                        <td width="28%" style="border:1px solid black; padding:${pad}; vertical-align:top; font-size:${fSize};">${eks1Nama}</td>
+                        <td width="65%" style="border:1px solid black; padding:${pad}; text-align:justify; vertical-align:top; font-size:${fSize}; line-height:1.4;">${eks1Ket}</td>
+                    </tr>`;
+                if (eks2NamaRaw || eks2KetRaw) {
+                    r += `
+                    <tr>
+                        <td width="7%" style="border:1px solid black; padding:${pad}; text-align:center; vertical-align:top; font-size:${fSize};">2</td>
+                        <td width="28%" style="border:1px solid black; padding:${pad}; vertical-align:top; font-size:${fSize};">${eks2NamaRaw || '-'}</td>
+                        <td width="65%" style="border:1px solid black; padding:${pad}; text-align:justify; vertical-align:top; font-size:${fSize}; line-height:1.4;">${eks2KetRaw || '-'}</td>
+                    </tr>`;
+                }
+                return r;
+            };
+
             // ==========================================================
             // FORMAT 1: RAPOR TENGAH SEMESTER (PTS) — TETAP RINGKAS 1 LEMBAR
             // ==========================================================
@@ -2388,39 +2413,50 @@
                         </table>
 
                         <h4 style="margin-bottom:6px; font-weight:bold; font-size:13px;">A. Pencapaian Akademik</h4>
-                        <table style="width:100%; border-collapse:collapse; margin-bottom:14px; font-size:13px;">
+                        <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:13px;">
                             <thead style="background-color:#e5e7eb; font-weight:bold;">
                                 ${tableHeader}
                             </thead>
                             <tbody>${gradesHtml}</tbody>
                         </table>
 
+                        <table style="width:100%; border-collapse:collapse; margin-bottom:10px; font-size:12px;">
+                            <tr style="background-color:#e5e7eb; font-weight:bold;">
+                                <td style="border:1px solid black; padding:5px 8px; text-align:center;">Kokurikuler</td>
+                            </tr>
+                            <tr>
+                                <td style="border:1px solid black; padding:6px 8px; text-align:justify; line-height:1.4;">${kokuText}</td>
+                            </tr>
+                        </table>
+
+                        <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:12px;">
+                            <tr style="background-color:#e5e7eb; font-weight:bold;">
+                                <td width="7%" style="border:1px solid black; padding:5px; text-align:center;">No.</td>
+                                <td width="28%" style="border:1px solid black; padding:5px; text-align:center;">Ekstrakurikuler</td>
+                                <td width="65%" style="border:1px solid black; padding:5px; text-align:center;">Keterangan</td>
+                            </tr>
+                            ${buildEkstraRows('5px 7px', '12px')}
+                        </table>
+
                         <table style="width: 100%; margin-bottom: 10px; font-size: 12px; border-collapse: collapse;">
                             <tr>
-                                <td width="48%" style="vertical-align: top;">
-                                    <h4 style="font-weight:bold; margin-bottom:6px; font-size:12px;">B. Ekstrakurikuler & Kokurikuler</h4>
-                                    <table style="width:100%; border-collapse:collapse;">
-                                        <tr><td width="60%" style="border:1px solid black; padding:5px; font-weight:bold;">Kegiatan</td><td width="40%" style="border:1px solid black; padding:5px; font-weight:bold; text-align:center;">Keterangan</td></tr>
-                                        <tr><td width="60%" style="border:1px solid black; padding:5px;">${val('eks1_nama')||'Pramuka'}</td><td width="40%" style="border:1px solid black; padding:5px; text-align:center;">${val('eks1_ket')}</td></tr>
-                                        <tr><td width="60%" style="border:1px solid black; padding:5px;">${val('eks2_nama')||'P5 (Kokurikuler)'}</td><td width="40%" style="border:1px solid black; padding:5px; text-align:center;">${val('eks2_ket')}</td></tr>
-                                    </table>
-                                </td>
-                                <td width="4%"></td>
-                                <td width="48%" style="vertical-align: top;">
-                                    <h4 style="font-weight:bold; margin-bottom:6px; font-size:12px;">C. Ketidakhadiran</h4>
+                                <td width="46%" style="vertical-align: top;">
+                                    <h4 style="font-weight:bold; margin-bottom:5px; font-size:12px;">Ketidakhadiran</h4>
                                     <table style="width:100%; border-collapse:collapse;">
                                         <tr><td width="70%" style="border:1px solid black; padding:5px;">Sakit</td><td width="30%" style="border:1px solid black; padding:5px; text-align:center;">${att.Sakit} hari</td></tr>
                                         <tr><td width="70%" style="border:1px solid black; padding:5px;">Izin</td><td width="30%" style="border:1px solid black; padding:5px; text-align:center;">${att.Izin} hari</td></tr>
                                         <tr><td width="70%" style="border:1px solid black; padding:5px;">Alpa Tanpa Keterangan</td><td width="30%" style="border:1px solid black; padding:5px; text-align:center;">${att.Alpa} hari</td></tr>
                                     </table>
                                 </td>
+                                <td width="4%"></td>
+                                <td width="50%" style="vertical-align: top;">
+                                    <h4 style="font-weight:bold; font-size:12px; margin-bottom:5px;">Catatan Wali Kelas</h4>
+                                    <div style="border:1px solid black; padding:8px; min-height:74px; font-size:12px; font-style:italic; box-sizing:border-box;">
+                                        "${val('catatan')}"
+                                    </div>
+                                </td>
                             </tr>
                         </table>
-
-                        <h4 style="font-weight:bold; font-size:12px; margin-bottom:6px;">D. Catatan Wali Kelas</h4>
-                        <div style="border:1px solid black; padding:8px; min-height:40px; font-size:12px; margin-bottom:12px; font-style:italic;">
-                            "${val('catatan')}"
-                        </div>
 
                         <table style="width:100%; text-align:center; font-size:13px; margin-top:5px; border-collapse: collapse;">
                             <tr>
@@ -2485,30 +2521,31 @@
                         <tbody>${gradesHtml}</tbody>
                     </table>
 
-                    <!-- B, C, D & TANDA TANGAN MENGALIR OTOMATIS PENUH SAMPAI BAWAH TANPA RUANG KOSONG -->
-                    <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 16px;">
-                        <h4 style="font-weight:bold; margin-bottom:6px; font-size:12pt;">B. Ekstrakurikuler & Kokurikuler</h4>
+                    <!-- B. KOKURIKULER & C. EKSTRAKURIKULER DIPISAH PERSIS FORMAT RESMI -->
+                    <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 14px;">
                         <table style="width:100%; border-collapse:collapse; font-size:12pt;">
                             <tr style="background-color:#e5e7eb; font-weight:bold;">
-                                <td width="7%" style="border:1px solid black; padding:7px; text-align:center;">No</td>
-                                <td width="48%" style="border:1px solid black; padding:7px;">Kegiatan Ekstrakurikuler / Kokurikuler</td>
-                                <td width="45%" style="border:1px solid black; padding:7px; text-align:center;">Keterangan</td>
+                                <td style="border:1px solid black; padding:7px 10px; text-align:center;">Kokurikuler</td>
                             </tr>
                             <tr>
-                                <td style="border:1px solid black; padding:7px; text-align:center;">1</td>
-                                <td style="border:1px solid black; padding:7px; font-weight:bold;">${val('eks1_nama')||'Pramuka'}</td>
-                                <td style="border:1px solid black; padding:7px; text-align:center;">${val('eks1_ket')}</td>
-                            </tr>
-                            <tr>
-                                <td style="border:1px solid black; padding:7px; text-align:center;">2</td>
-                                <td style="border:1px solid black; padding:7px; font-weight:bold;">${val('eks2_nama')||'P5 (Kokurikuler)'}</td>
-                                <td style="border:1px solid black; padding:7px; text-align:center;">${val('eks2_ket')}</td>
+                                <td style="border:1px solid black; padding:9px 10px; text-align:justify; line-height:1.45;">${kokuText}</td>
                             </tr>
                         </table>
                     </div>
 
                     <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 16px;">
-                        <h4 style="font-weight:bold; margin-bottom:6px; font-size:12pt;">C. Ketidakhadiran</h4>
+                        <table style="width:100%; border-collapse:collapse; font-size:12pt;">
+                            <tr style="background-color:#e5e7eb; font-weight:bold;">
+                                <td width="7%" style="border:1px solid black; padding:7px; text-align:center;">No.</td>
+                                <td width="28%" style="border:1px solid black; padding:7px; text-align:center;">Ekstrakurikuler</td>
+                                <td width="65%" style="border:1px solid black; padding:7px; text-align:center;">Keterangan</td>
+                            </tr>
+                            ${buildEkstraRows('8px 9px', '12pt')}
+                        </table>
+                    </div>
+
+                    <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 16px;">
+                        <h4 style="font-weight:bold; margin-bottom:6px; font-size:12pt;">Ketidakhadiran</h4>
                         <table style="width:60%; border-collapse:collapse; font-size:12pt;">
                             <tr><td width="65%" style="border:1px solid black; padding:7px 10px;">Sakit</td><td width="35%" style="border:1px solid black; padding:7px 10px; text-align:center; font-weight:bold;">${att.Sakit} hari</td></tr>
                             <tr><td width="65%" style="border:1px solid black; padding:7px 10px;">Izin</td><td width="35%" style="border:1px solid black; padding:7px 10px; text-align:center; font-weight:bold;">${att.Izin} hari</td></tr>
@@ -2517,7 +2554,7 @@
                     </div>
 
                     <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 22px;">
-                        <h4 style="font-weight:bold; font-size:12pt; margin-bottom:6px;">D. Catatan Wali Kelas</h4>
+                        <h4 style="font-weight:bold; font-size:12pt; margin-bottom:6px;">Catatan Wali Kelas</h4>
                         <div style="border:1px solid black; padding:12px 14px; min-height:70px; font-size:12pt; line-height:1.5; font-style:italic;">
                             "${val('catatan')}"
                         </div>
