@@ -484,11 +484,31 @@
             if (account.role === 'Admin / Piket / Satpam') account.role = 'Petugas Piket';
             appState.user = account; UI.hide('login-screen'); UI.show('app-screen'); 
             UI.html('header-user-name', account.name);
-            let roleText = account.role; if(account.role === 'Wali Kelas' && account.assignedClass) roleText += ` (${account.assignedClass})`;
+            let roleText = account.role;
+            if(account.role === 'Wali Kelas' && account.assignedClass) roleText += ` (${account.assignedClass})`;
+            else if(account.role === 'Guru Mapel' && account.assignedSubject) roleText += ` (${account.assignedSubject})`;
             UI.html('header-user-role', roleText); renderSidebar();
             if (window.innerWidth < 1024) { appState.sidebarOpen = false; document.getElementById('sidebar').classList.add('-translate-x-full'); } else { appState.sidebarOpen = true; document.getElementById('sidebar').classList.remove('-translate-x-full'); }
             if (account.role === 'Guru Mapel') { switchView('scanner', 'absensi'); } else { switchView('dashboard'); }
             UI.toast(`Selamat bertugas, ${account.name}`);
+        };
+
+        // HELPER FILTER AGAMA OTOMATIS UNTUK GURU AGAMA (GURU MAPEL)
+        window.getReligionFilterForUser = () => {
+            if (!appState.user || appState.user.role !== 'Guru Mapel') return null;
+            const sub = (appState.user.assignedSubject || '').toLowerCase();
+            if (sub.includes('islam')) return 'Islam';
+            if (sub.includes('kristen')) return 'Kristen';
+            if (sub.includes('katolik')) return 'Katolik';
+            if (sub.includes('hindu')) return 'Hindu';
+            if (sub.includes('buddha') || sub.includes('budha')) return 'Buddha';
+            return null;
+        };
+
+        window.filterStudentsByUserReligion = (list) => {
+            const rel = getReligionFilterForUser();
+            if (!rel) return list;
+            return list.filter(s => (s.religion || '').toLowerCase() === rel.toLowerCase());
         };
 
         function renderSidebar() {
@@ -497,7 +517,8 @@
             html += `<a href="#" onclick="switchView('scanner', 'absensi')" data-view="scanner-absensi" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-camera w-6 text-center text-lg text-emerald-400"></i><span class="mx-3 font-bold tracking-wide">Absensi Masuk</span></a>`;
             html += `<a href="#" onclick="switchView('scanner', 'bukusaku')" data-view="scanner-bukusaku" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-book w-6 text-center text-lg text-blue-400"></i><span class="mx-3 font-bold tracking-wide">Buku Saku (Poin)</span></a>`;
             html += `<a href="#" onclick="switchView('manual')" data-view="manual" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-edit w-6 text-center text-lg"></i><span class="mx-3 font-bold tracking-wide">Input Manual (S/I/A)</span></a>`;
-            if (role !== 'Guru Mapel') { html += `<a href="#" onclick="switchView('rekap')" data-view="rekap" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-calendar-check w-6 text-center text-lg"></i><span class="mx-3 font-bold tracking-wide">Rekap Kehadiran</span></a><a href="#" onclick="switchView('siswa')" data-view="siswa" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-id-card w-6 text-center text-lg"></i><span class="mx-3 font-bold tracking-wide">Data WA & Kartu</span></a>`; }
+            html += `<a href="#" onclick="switchView('rekap')" data-view="rekap" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-calendar-check w-6 text-center text-lg"></i><span class="mx-3 font-bold tracking-wide">Rekap Kehadiran</span></a>`;
+            if (role !== 'Guru Mapel') { html += `<a href="#" onclick="switchView('siswa')" data-view="siswa" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-id-card w-6 text-center text-lg"></i><span class="mx-3 font-bold tracking-wide">Data WA & Kartu</span></a>`; }
             if (role === 'Admin' || role === 'Kepsek') { html += `<a href="#" onclick="switchView('pengaturan')" data-view="pengaturan" class="nav-item flex items-center px-6 py-4 text-slate-300 hover:bg-slate-800 transition"><i class="fas fa-cogs w-6 text-center text-lg"></i><span class="mx-3 font-bold tracking-wide">Pengaturan Sistem</span></a>`; }
             UI.html('sidebar-menu', html);
         }
@@ -880,11 +901,18 @@
             let tableHtml = tableClone.outerHTML;
             let schoolName = appState.settings.schoolName || "SD NEGERI 06 MANADO";
             let namaKepsek = appState.settings.namaKepsek || "........................."; let nipKepsek = appState.settings.nipKepsek || ".........................";
-            let namaWali = appState.user.role === 'Wali Kelas' ? appState.user.name : "........................."; let nipWali = (appState.user.role === 'Wali Kelas' && appState.user.nip) ? appState.user.nip : ".........................";
+            const relFilter = getReligionFilterForUser();
+            const isGuruMapel = appState.user.role === 'Guru Mapel';
+            let jabatanTtd = isGuruMapel ? `Guru Mata Pelajaran` : `Wali Kelas ${cls === 'ALL' ? '' : cls}`;
+            let namaTtd = (appState.user.role === 'Wali Kelas' || isGuruMapel) ? appState.user.name : ".........................";
+            let nipTtd = ((appState.user.role === 'Wali Kelas' || isGuruMapel) && appState.user.nip) ? appState.user.nip : ".........................";
+            let infoFilterHtml = relFilter
+                ? ` | Agama: <b>${relFilter}</b>`
+                : (isGuruMapel && appState.user.assignedSubject ? ` | Mapel: <b>${appState.user.assignedSubject}</b>` : '');
             let logoManado = appState.settings.kopLogoKiri || "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a6/Lambang_Kota_Manado.svg/512px-Lambang_Kota_Manado.svg.png";
             let logoTutWuri = appState.settings.kopLogoKanan || "https://upload.wikimedia.org/wikipedia/commons/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg";
 
-            let html = `<div style="padding: 20px; font-family: 'Times New Roman', Times, serif; color: black; background: white; width: 100%; box-sizing: border-box;"><div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 4px double black; padding-bottom: 15px; margin-bottom: 25px;"><img src="${logoManado}" style="width: 85px; height: 85px; object-fit: contain;"><div style="flex: 1; text-align: center; padding: 0 15px;"><h2 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">PEMERINTAH KOTA MANADO</h2><h2 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">DINAS PENDIDIKAN DAN KEBUDAYAAN</h2><h1 style="margin: 5px 0; font-size: 26px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px;">${schoolName}</h1><p style="margin: 0; font-size: 14px; font-style: italic;">Sistem Laporan Rekapitulasi Kehadiran Digital Terintegrasi E-Rapot</p></div><img src="${logoTutWuri}" style="width: 85px; height: 85px; object-fit: contain;"></div><div style="text-align: center; margin-bottom: 25px;"><h3 style="margin: 0; text-decoration: underline; font-size: 16px; text-transform: uppercase; font-weight: bold;">REKAPITULASI KEHADIRAN BULAN ${monthName.toUpperCase()} ${year}</h3><p style="margin: 8px 0 0 0; font-size: 14px;">Kelas: <b>${cls === 'ALL' ? 'Semua Kelas' : cls}</b></p></div><div style="width: 100%; margin-bottom: 30px;">${tableHtml}</div><div style="display: flex; justify-content: space-between; margin-top: 40px; padding: 0 40px;"><div style="text-align: center;"><p style="margin: 0;">Mengetahui,</p><p style="margin: 0; margin-bottom: 80px;">Kepala Sekolah</p><p style="margin: 0; font-weight: bold; text-decoration: underline;">${namaKepsek}</p><p style="margin: 5px 0 0 0;">NIP. ${nipKepsek}</p></div><div style="text-align: center;"><p style="margin: 0;">Manado, ${new Date().getDate()} ${monthName} ${year}</p><p style="margin: 0; margin-bottom: 80px;">Wali Kelas ${cls === 'ALL' ? '' : cls}</p><p style="margin: 0; font-weight: bold; text-decoration: underline;">${namaWali}</p><p style="margin: 5px 0 0 0;">NIP. ${nipWali}</p></div></div></div>`;
+            let html = `<div style="padding: 20px; font-family: 'Times New Roman', Times, serif; color: black; background: white; width: 100%; box-sizing: border-box;"><div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 4px double black; padding-bottom: 15px; margin-bottom: 25px;"><img src="${logoManado}" style="width: 85px; height: 85px; object-fit: contain;"><div style="flex: 1; text-align: center; padding: 0 15px;"><h2 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">PEMERINTAH KOTA MANADO</h2><h2 style="margin: 0; font-size: 20px; font-weight: bold; text-transform: uppercase;">DINAS PENDIDIKAN DAN KEBUDAYAAN</h2><h1 style="margin: 5px 0; font-size: 26px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px;">${schoolName}</h1><p style="margin: 0; font-size: 14px; font-style: italic;">Sistem Laporan Rekapitulasi Kehadiran Digital Terintegrasi E-Rapot</p></div><img src="${logoTutWuri}" style="width: 85px; height: 85px; object-fit: contain;"></div><div style="text-align: center; margin-bottom: 25px;"><h3 style="margin: 0; text-decoration: underline; font-size: 16px; text-transform: uppercase; font-weight: bold;">REKAPITULASI KEHADIRAN BULAN ${monthName.toUpperCase()} ${year}</h3><p style="margin: 8px 0 0 0; font-size: 14px;">Kelas: <b>${cls === 'ALL' ? 'Semua Kelas' : cls}</b>${infoFilterHtml}</p></div><div style="width: 100%; margin-bottom: 30px;">${tableHtml}</div><div style="display: flex; justify-content: space-between; margin-top: 40px; padding: 0 40px;"><div style="text-align: center;"><p style="margin: 0;">Mengetahui,</p><p style="margin: 0; margin-bottom: 80px;">Kepala Sekolah</p><p style="margin: 0; font-weight: bold; text-decoration: underline;">${namaKepsek}</p><p style="margin: 5px 0 0 0;">NIP. ${nipKepsek}</p></div><div style="text-align: center;"><p style="margin: 0;">Manado, ${new Date().getDate()} ${monthName} ${year}</p><p style="margin: 0; margin-bottom: 80px;">${jabatanTtd}</p><p style="margin: 0; font-weight: bold; text-decoration: underline;">${namaTtd}</p><p style="margin: 5px 0 0 0;">NIP. ${nipTtd}</p></div></div></div>`;
 
             container.innerHTML = html; container.classList.remove('hidden', 'no-print'); container.style.display = 'block'; 
             window.onafterprint = () => { container.classList.add('hidden', 'no-print'); container.style.display = 'none'; container.innerHTML = ''; window.onafterprint = null; };
@@ -2262,7 +2290,18 @@
         };
 
         window.renderRekapitulasi = () => {
-            let classOptions = '<option value="ALL">Semua Kelas</option>'; if (appState.user.role === 'Wali Kelas') { classOptions = `<option value="${appState.user.assignedClass}">Kelas ${appState.user.assignedClass}</option>`; } else { classOptions += [...new Set(appState.students.map(s=>s.class))].sort().map(c => `<option value="${c}">Kelas ${c}</option>`).join(''); }
+            const baseStudents = filterStudentsByUserReligion(appState.students);
+            const relFilter = getReligionFilterForUser();
+            const relBadge = document.getElementById('rekap-religion-badge');
+            if (relBadge) {
+                if (relFilter) {
+                    relBadge.innerHTML = `<i class="fas fa-filter mr-1"></i> Filter Otomatis: Khusus Siswa Agama ${relFilter}`;
+                    relBadge.classList.remove('hidden');
+                } else {
+                    relBadge.classList.add('hidden');
+                }
+            }
+            let classOptions = '<option value="ALL">Semua Kelas</option>'; if (appState.user.role === 'Wali Kelas') { classOptions = `<option value="${appState.user.assignedClass}">Kelas ${appState.user.assignedClass}</option>`; } else { classOptions += [...new Set(baseStudents.map(s=>s.class))].sort().map(c => `<option value="${c}">Kelas ${c}</option>`).join(''); }
             let monthOpts = ''; let dateKeys = Object.keys(appState.attendance || {}); let monthYears = new Set(); dateKeys.forEach(k => { monthYears.add(k.substring(0, 7)); }); 
             let now = new Date(); for(let i=0; i<6; i++) { let d = new Date(now.getFullYear(), now.getMonth() - i, 1); let y = d.getFullYear(); let m = (d.getMonth() + 1).toString().padStart(2, '0'); monthYears.add(`${y}-${m}`); }
             let tzoffset = (new Date()).getTimezoneOffset() * 60000; let todayMY = new Date(Date.now() - tzoffset).toISOString().substring(0,7);
@@ -2276,7 +2315,7 @@
             let theadHtml = `<tr><th class="p-2 border sticky left-0 bg-slate-800 z-20 min-w-[150px]">Nama Siswa</th><th class="p-2 border bg-slate-800 text-center">Kelas</th>`;
             for(let i=1; i<=daysInMonth; i++) { let d = new Date(year, month-1, i); let dayOfWeek = d.getDay(); let dateStrKey = `${year}-${month.toString().padStart(2,'0')}-${i.toString().padStart(2,'0')}`; let isOffDay = !attSettings.workDays.includes(dayOfWeek) || attSettings.holidays.includes(dateStrKey); theadHtml += `<th class="p-1 border text-center text-[10px] ${isOffDay ? 'bg-red-900' : 'bg-slate-700'}">${i}</th>`; }
             theadHtml += `<th class="p-2 border bg-emerald-700 text-center">H</th><th class="p-2 border bg-yellow-600 text-center">T</th><th class="p-2 border bg-blue-600 text-center">S</th><th class="p-2 border bg-orange-600 text-center">I</th><th class="p-2 border bg-red-600 text-center">A</th></tr>`; UI.html('rekap-thead', theadHtml);
-            let filteredStudents = appState.students; if(cls !== 'ALL') filteredStudents = filteredStudents.filter(s => s.class === cls); filteredStudents.sort((a,b) => a.class.localeCompare(b.class) || a.name.localeCompare(b.name));
+            let filteredStudents = filterStudentsByUserReligion(appState.students); if(cls !== 'ALL') filteredStudents = filteredStudents.filter(s => s.class === cls); filteredStudents.sort((a,b) => a.class.localeCompare(b.class) || a.name.localeCompare(b.name));
             let tbodyHtml = '';
             filteredStudents.forEach(student => {
                 let counts = { 'Hadir':0, 'Terlambat':0, 'Sakit':0, 'Izin':0, 'Alpa':0 }; let rowHtml = `<tr><td class="p-2 border sticky left-0 bg-white font-bold text-xs truncate max-w-[150px] shadow-[2px_0_5px_rgba(0,0,0,0.05)] z-10">${student.name}</td><td class="p-2 border text-center text-xs font-bold">${student.class}</td>`;
@@ -2290,7 +2329,7 @@
             if(filteredStudents.length === 0) tbodyHtml = `<tr><td colspan="${daysInMonth + 7}" class="p-8 text-center text-gray-500 font-bold">Tidak ada data siswa.</td></tr>`; UI.html('rekap-tbody', tbodyHtml);
         };
 
-        window.downloadExcelRekap = () => { if(typeof XLSX === 'undefined') return; let wb = XLSX.utils.table_to_book(document.getElementById("table-rekap"), {sheet:"Rekap Kehadiran"}); XLSX.writeFile(wb, `Rekap_Absensi_${UI.val('rekap-month-filter')}_Kelas_${UI.val('rekap-class-filter')}.xlsx`); UI.toast("File Excel berhasil diunduh!", "success"); };
+        window.downloadExcelRekap = () => { if(typeof XLSX === 'undefined') return; const relFilter = getReligionFilterForUser(); const relSuffix = relFilter ? `_Agama_${relFilter}` : ''; let wb = XLSX.utils.table_to_book(document.getElementById("table-rekap"), {sheet:"Rekap Kehadiran"}); XLSX.writeFile(wb, `Rekap_Absensi_${UI.val('rekap-month-filter')}${relSuffix}_Kelas_${UI.val('rekap-class-filter')}.xlsx`); UI.toast("File Excel berhasil diunduh!", "success"); };
 
         window.triggerPhotoUpload = (sId) => { window.currentUploadStudentId = sId; document.getElementById('student-photo-upload').click(); };
 
@@ -2595,7 +2634,11 @@
                 <div id="view-manual" class="view-section hidden flex-col p-4 md:p-8"></div>
                 <div id="view-rekap" class="view-section hidden flex-col p-4 md:p-8">
                     <div class="flex flex-col md:flex-row justify-between mb-6 gap-4">
-                        <div><h2 class="text-2xl font-bold font-russo tracking-wide text-slate-800">Rekap Kehadiran Bulanan</h2><p class="text-sm text-gray-500 mt-1">Data otomatis terintegrasi dengan E-Rapot SIPANDAI 06.</p></div>
+                        <div>
+                            <h2 class="text-2xl font-bold font-russo tracking-wide text-slate-800">Rekap Kehadiran Bulanan</h2>
+                            <p class="text-sm text-gray-500 mt-1">Data otomatis terintegrasi dengan E-Rapot SIPANDAI 06.</p>
+                            <span id="rekap-religion-badge" class="hidden mt-2 inline-flex items-center bg-blue-100 text-blue-800 border border-blue-200 px-3 py-1 rounded-full text-xs font-bold"></span>
+                        </div>
                         <div class="flex flex-wrap gap-2">
                             <button onclick="downloadExcelRekap()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold shadow-lg transition flex items-center justify-center"><i class="fas fa-file-excel mr-2"></i> Unduh Excel</button>
                             <button onclick="printLaporanResmi()" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2.5 rounded-xl font-bold shadow-lg transition flex items-center justify-center"><i class="fas fa-print mr-2"></i> Cetak Laporan Resmi</button>
