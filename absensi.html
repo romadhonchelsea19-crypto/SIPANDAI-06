@@ -215,24 +215,62 @@
         let hardwareScannerBuffer = "";
         let hardwareScannerTimeout = null;
 
+        // PEMBACA OTOMATIS ALAT SCANNER USB / 2.4G (CASHCOW HC-T62) UNTUK HP, TABLET & LAPTOP (TANPA TOMBOL TAMBAHAN)
         document.addEventListener('keydown', function(e) {
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-            if (e.key === 'Enter') {
+            if (appState.currentView !== 'scanner') return;
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+            const tag = e.target?.tagName;
+            const isFormEl = (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable);
+            // Abaikan hanya jika kotak input benar-benar terlihat di layar (misal form ketik manual Buku Saku).
+            // Jika fokus masih nyangkut di kotak login HP yang sudah tersembunyi, lepas fokusnya agar scanner tetap terbaca!
+            if (isFormEl) {
+                const isVisible = e.target.offsetParent !== null;
+                if (isVisible) return;
+                if (e.target.blur) e.target.blur();
+            }
+
+            const keyCode = e.keyCode || e.which || 0;
+            const isEnterOrTab = (e.key === 'Enter' || e.key === 'Tab' || keyCode === 13 || keyCode === 9);
+
+            if (isEnterOrTab) {
                 if (hardwareScannerBuffer.length > 0) {
-                    if (appState.currentView === 'scanner' && !window.isProcessingScan) {
-                        window.isProcessingScan = true;
-                        processScan(hardwareScannerBuffer); 
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearTimeout(hardwareScannerTimeout);
+                    const scannedCode = hardwareScannerBuffer.trim();
+                    hardwareScannerBuffer = '';
+                    if (document.activeElement && (document.activeElement.tagName === 'BUTTON' || document.activeElement.tagName === 'A')) {
+                        document.activeElement.blur();
                     }
-                    hardwareScannerBuffer = ''; 
+                    if (scannedCode.length > 0 && !window.isProcessingScan) {
+                        window.isProcessingScan = true;
+                        unlockMobileAudio();
+                        processScan(scannedCode);
+                    }
                 }
                 return;
             }
-            if (e.key.length === 1) {
-                hardwareScannerBuffer += e.key;
-                clearTimeout(hardwareScannerTimeout);
-                hardwareScannerTimeout = setTimeout(() => { hardwareScannerBuffer = ''; }, 100); 
+
+            // Ambil karakter dari e.key, dengan cadangan e.code / keyCode khusus untuk HP Android yang mengirim "Unidentified"
+            let char = '';
+            if (e.key && e.key.length === 1) {
+                char = e.key;
+            } else if (e.code) {
+                if (e.code.startsWith('Key') && e.code.length === 4) char = e.code.charAt(3);
+                else if (e.code.startsWith('Digit') && e.code.length === 6) char = e.code.charAt(5);
+                else if (e.code.startsWith('Numpad') && e.code.length === 7 && /\d/.test(e.code.charAt(6))) char = e.code.charAt(6);
+                else if (e.code === 'Minus' || e.code === 'NumpadSubtract') char = '-';
+            } else if ((keyCode >= 48 && keyCode <= 57) || (keyCode >= 65 && keyCode <= 90)) {
+                char = String.fromCharCode(keyCode);
             }
-        });
+
+            if (char) {
+                hardwareScannerBuffer += char;
+                clearTimeout(hardwareScannerTimeout);
+                hardwareScannerTimeout = setTimeout(() => { hardwareScannerBuffer = ''; }, 400);
+            }
+        }, true);
 
         const UI = {
             show: (id) => document.getElementById(id)?.classList.remove('hidden'),
@@ -482,6 +520,7 @@
             if (!account) { UI.toast('Username tidak terdaftar!', 'error'); return; }
             if (account.password !== passIn) { UI.toast('Kata sandi salah!', 'error'); return; }
             if (account.role === 'Admin / Piket / Satpam') account.role = 'Petugas Piket';
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
             appState.user = account; UI.hide('login-screen'); UI.show('app-screen'); 
             UI.html('header-user-name', account.name);
             let roleText = account.role;
@@ -566,7 +605,11 @@
             }
 
             if (viewName === 'dashboard') { renderDashboard(); setTimeout(initDashboardCharts, 100); }
-            if (viewName === 'scanner') { renderScanner(); window.isProcessingScan = false; } 
+            if (viewName === 'scanner') {
+                if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+                renderScanner();
+                window.isProcessingScan = false;
+            } 
             if (viewName === 'manual') renderManual();
             if (viewName === 'rekap') renderRekapitulasi();
             if (viewName === 'siswa') renderDataSiswa();
@@ -1709,6 +1752,7 @@
             appState.fastScanMode = !appState.fastScanMode;
             localStorage.setItem('sipandai06_fast_scan', appState.fastScanMode ? '1' : '0');
             updateFastScanUI();
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
             UI.toast(appState.fastScanMode ? '⚡ Mode Gerbang Kilat AKTIF (Jeda 1 Detik)' : 'Mode Normal AKTIF (Jeda 3 Detik)', 'success');
         };
 
@@ -1753,6 +1797,7 @@
             } else {
                 exitScannerFullscreen();
             }
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         };
 
         document.addEventListener('fullscreenchange', () => {
@@ -1903,7 +1948,12 @@
         };
 
         window.processScan = (studentId) => {
-            const student = appState.students.find(s => s.id === studentId); 
+            const cleanCode = String(studentId || '').trim();
+            const cleanLower = cleanCode.toLowerCase();
+            const student = appState.students.find(s =>
+                (s.id && String(s.id).trim().toLowerCase() === cleanLower) ||
+                (s.nis && String(s.nis).trim().toLowerCase() === cleanLower)
+            );
             if (!student) { UI.toast("QR Code Tidak Dikenali!", "error"); UI.playBeep('error', 'Tidak Dikenali'); setTimeout(() => { window.isProcessingScan = false; }, 1200); return; }
             appState.scannedStudent = student; 
 
