@@ -214,16 +214,82 @@
 
         let hardwareScannerBuffer = "";
         let hardwareScannerTimeout = null;
+        let sinkAutoSubmitTimeout = null;
 
-        // PEMBACA OTOMATIS ALAT SCANNER USB / 2.4G (CASHCOW HC-T62) UNTUK HP, TABLET & LAPTOP (TANPA TOMBOL TAMBAHAN)
+        // HELPER FOKUS PENANGKAP SCANNER TERSEMBUNYI KHUSUS HP ANDROID (TANPA MUNCULKAN KEYBOARD HP)
+        window.focusScannerSink = () => {
+            if (appState.currentView !== 'scanner') return;
+            const overlay = document.getElementById('scanner-action-overlay');
+            if (overlay && overlay.style.display === 'flex') return;
+            const sink = document.getElementById('hw-scanner-sink');
+            if (sink && document.activeElement !== sink) {
+                try { sink.focus({ preventScroll: true }); } catch (e) { sink.focus(); }
+            }
+        };
+
+        window.triggerHardwareScanCode = (rawCode) => {
+            const scannedCode = String(rawCode || '').replace(/[\r\n\t]+/g, '').trim();
+            if (!scannedCode || appState.currentView !== 'scanner') return;
+            if (window.isProcessingScan) return;
+            window.isProcessingScan = true;
+            unlockMobileAudio();
+            processScan(scannedCode);
+        };
+
+        // 1. JALUR UTAMA HP ANDROID: PENANGKAP OTOMATIS TERSEMBUNYI (INPUTMODE="NONE")
+        document.addEventListener('DOMContentLoaded', () => {
+            const sink = document.getElementById('hw-scanner-sink');
+            if (!sink) return;
+
+            sink.addEventListener('keydown', (e) => {
+                if (appState.currentView !== 'scanner') return;
+                const keyCode = e.keyCode || e.which || 0;
+                if (e.key === 'Enter' || e.key === 'Tab' || keyCode === 13 || keyCode === 9) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearTimeout(sinkAutoSubmitTimeout);
+                    const code = sink.value.trim();
+                    sink.value = '';
+                    if (code) triggerHardwareScanCode(code);
+                }
+            });
+
+            sink.addEventListener('input', () => {
+                if (appState.currentView !== 'scanner') { sink.value = ''; return; }
+                clearTimeout(sinkAutoSubmitTimeout);
+                const val = sink.value;
+                if (/[\r\n]/.test(val)) {
+                    const code = val.trim();
+                    sink.value = '';
+                    if (code) triggerHardwareScanCode(code);
+                    return;
+                }
+                // Cadangan otomatis jika Android menelan sinyal Enter dari alat scanner
+                sinkAutoSubmitTimeout = setTimeout(() => {
+                    const code = sink.value.trim();
+                    sink.value = '';
+                    if (code.length >= 4) triggerHardwareScanCode(code);
+                }, 350);
+            });
+
+            // Sentuh area kosong mana saja di halaman Scanner otomatis mengaktifkan penangkap scanner HP
+            const scannerView = document.getElementById('view-scanner');
+            if (scannerView) {
+                scannerView.addEventListener('click', (e) => {
+                    if (e.target.closest('input, textarea, select, button, a')) return;
+                    focusScannerSink();
+                });
+            }
+        });
+
+        // 2. JALUR CADANGAN LAPTOP & TABLET (GLOBAL KEYDOWN)
         document.addEventListener('keydown', function(e) {
             if (appState.currentView !== 'scanner') return;
             if (e.ctrlKey || e.altKey || e.metaKey) return;
+            if (e.target && e.target.id === 'hw-scanner-sink') return;
 
             const tag = e.target?.tagName;
             const isFormEl = (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable);
-            // Abaikan hanya jika kotak input benar-benar terlihat di layar (misal form ketik manual Buku Saku).
-            // Jika fokus masih nyangkut di kotak login HP yang sudah tersembunyi, lepas fokusnya agar scanner tetap terbaca!
             if (isFormEl) {
                 const isVisible = e.target.offsetParent !== null;
                 if (isVisible) return;
@@ -243,24 +309,22 @@
                     if (document.activeElement && (document.activeElement.tagName === 'BUTTON' || document.activeElement.tagName === 'A')) {
                         document.activeElement.blur();
                     }
-                    if (scannedCode.length > 0 && !window.isProcessingScan) {
-                        window.isProcessingScan = true;
-                        unlockMobileAudio();
-                        processScan(scannedCode);
-                    }
+                    triggerHardwareScanCode(scannedCode);
                 }
                 return;
             }
 
-            // Ambil karakter dari e.key, dengan cadangan e.code / keyCode khusus untuk HP Android yang mengirim "Unidentified"
             let char = '';
             if (e.key && e.key.length === 1) {
                 char = e.key;
-            } else if (e.code) {
-                if (e.code.startsWith('Key') && e.code.length === 4) char = e.code.charAt(3);
-                else if (e.code.startsWith('Digit') && e.code.length === 6) char = e.code.charAt(5);
-                else if (e.code.startsWith('Numpad') && e.code.length === 7 && /\d/.test(e.code.charAt(6))) char = e.code.charAt(6);
-                else if (e.code === 'Minus' || e.code === 'NumpadSubtract') char = '-';
+            } else if (e.code && e.code.startsWith('Key') && e.code.length === 4) {
+                char = e.code.charAt(3);
+            } else if (e.code && e.code.startsWith('Digit') && e.code.length === 6) {
+                char = e.code.charAt(5);
+            } else if (e.code && e.code.startsWith('Numpad') && e.code.length === 7 && /\d/.test(e.code.charAt(6))) {
+                char = e.code.charAt(6);
+            } else if (e.code === 'Minus' || e.code === 'NumpadSubtract') {
+                char = '-';
             } else if ((keyCode >= 48 && keyCode <= 57) || (keyCode >= 65 && keyCode <= 90)) {
                 char = String.fromCharCode(keyCode);
             }
@@ -268,7 +332,11 @@
             if (char) {
                 hardwareScannerBuffer += char;
                 clearTimeout(hardwareScannerTimeout);
-                hardwareScannerTimeout = setTimeout(() => { hardwareScannerBuffer = ''; }, 400);
+                hardwareScannerTimeout = setTimeout(() => {
+                    const code = hardwareScannerBuffer.trim();
+                    hardwareScannerBuffer = '';
+                    if (code.length >= 5) triggerHardwareScanCode(code);
+                }, 400);
             }
         }, true);
 
@@ -609,6 +677,7 @@
                 if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
                 renderScanner();
                 window.isProcessingScan = false;
+                setTimeout(() => focusScannerSink(), 150);
             } 
             if (viewName === 'manual') renderManual();
             if (viewName === 'rekap') renderRekapitulasi();
@@ -2217,7 +2286,7 @@
             }
         };
 
-        window.resumeAfterSave = () => { if (window.lateTimeout) clearTimeout(window.lateTimeout); appState.scannedStudent = null; const overlay = document.getElementById('scanner-action-overlay'); if(overlay) overlay.style.display = 'none'; UI.show('scanner-idle'); window.isProcessingScan = false; };
+        window.resumeAfterSave = () => { if (window.lateTimeout) clearTimeout(window.lateTimeout); appState.scannedStudent = null; const overlay = document.getElementById('scanner-action-overlay'); if(overlay) overlay.style.display = 'none'; UI.show('scanner-idle'); window.isProcessingScan = false; setTimeout(() => focusScannerSink(), 100); };
 
         window.renderManual = () => {
             const baseStudents = filterStudentsByUserReligion(appState.students);
@@ -2562,6 +2631,8 @@
     
     <!-- Input Upload Khusus Siswa (Mendukung PNG transparan) -->
     <input type="file" id="student-photo-upload" accept="image/png, image/jpeg" class="hidden" onchange="handleImageUpload(event, 'student')">
+    <!-- Penangkap Scanner Tersembunyi Khusus HP Android (Tanpa Memunculkan Keyboard HP) -->
+    <input type="text" id="hw-scanner-sink" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true" style="position:fixed; left:-9999px; top:0; width:1px; height:1px; opacity:0; pointer-events:none;">
 
     <div id="login-screen" class="flex-1 flex items-center justify-center relative overflow-hidden bg-slate-900 p-4">
         <div id="login-screen-bg" class="absolute inset-0 bg-cover bg-center opacity-65 transition-all"></div>
