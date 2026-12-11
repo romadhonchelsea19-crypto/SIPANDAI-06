@@ -158,7 +158,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // KELAS IVC TELAH DIHAPUS PERMANEN
         const SCHOOL_DATA = {
@@ -190,6 +190,8 @@
         window.appState = {
             user: null, currentView: 'dashboard', students: [], teachers: [], grades: {}, descriptions: {}, thresholds: {}, sidebarOpen: false, attendance: {},
             bukuSaku: {}, // TEMPAT PENYIMPANAN SEMENTARA RADAR BUKU SAKU
+            archivesIndex: {}, // DAFTAR ARSIP RAPOR PER SEMESTER
+            archiveCache: {},  // CACHE ARSIP YANG SUDAH DIBUKA
             settings: {
                 schoolName: "SD NEGERI 06 MANADO", schoolAddress: "Jl. Sarapung No 24 Kec. Wenang Utara Kota Manado", academicYear: "2026/2027", semester: "Ganjil",
                 reportTitle: "LAPORAN HASIL BELAJAR", semReportTitle: "ASESMEN SUMATIF AKHIR SEMESTER GANJIL", midReportTitle: "SUMATIF LINGKUP MATERI SEMESTER GANJIL", headmasterName: "Dr. Dra. Hj. Fatimah M., M.Pd", headmasterNip: "19750817 199903 1 005", printDate: "Manado, 18 Desember 2026", midPrintDate: "Manado, 24 Oktober 2026",
@@ -400,6 +402,20 @@
                         if (appState.currentView === 'rekapitulasi') loadRekapTable();
                         if (appState.currentView === 'rapot') generateRapot();
                     }
+                }
+            });
+
+            // PANTAU DAFTAR BRANKAS ARSIP RAPOR PER SEMESTER (sipandai06_arsip/index)
+            const archiveIndexRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', 'index');
+            onSnapshot(archiveIndexRef, (snap) => {
+                if (snap.exists() && snap.data().archives) {
+                    appState.archivesIndex = snap.data().archives;
+                } else {
+                    appState.archivesIndex = {};
+                }
+                if (appState.user) {
+                    if (appState.currentView === 'pengaturan') renderArchiveListInSettings();
+                    if (appState.currentView === 'rapot') refreshRapotArchiveDropdown();
                 }
             });
         }
@@ -1038,6 +1054,32 @@
             saveDataToCloud('grades');
         };
 
+        window.downloadExcelKeaktifan = () => {
+            if(typeof XLSX === 'undefined') { UI.toast("Alat Excel sedang dimuat.", "error"); return; }
+            const cls = UI.val('filter-class-aktif'); const sub = UI.val('filter-subject-aktif');
+            if(!cls || !sub) { UI.toast("Pilih kelas dan mapel terlebih dahulu!", "error"); return; }
+            let table = document.getElementById("keaktifan-table-export"); let clone = table.cloneNode(true);
+            clone.querySelectorAll("input").forEach(input => { input.parentNode.replaceChild(document.createTextNode(input.value || ''), input); });
+            let wb = XLSX.utils.table_to_book(clone, {sheet:"Keaktifan"});
+            XLSX.writeFile(wb, `Nilai_Keaktifan_${sub.replace(/\//g,'_')}_Kelas_${cls}.xlsx`);
+            UI.toast("File Excel Keaktifan berhasil diunduh!", "success");
+        };
+
+        window.printPDFKeaktifan = () => {
+            const cls = UI.val('filter-class-aktif'); const sub = UI.val('filter-subject-aktif');
+            if(!cls || !sub) { UI.toast("Pilih kelas dan mapel terlebih dahulu!", "error"); return; }
+            UI.toast("Merakit PDF Keaktifan...", "success");
+            let table = document.getElementById("keaktifan-table-export"); let clone = table.cloneNode(true);
+            clone.querySelectorAll("input").forEach(input => { input.parentNode.replaceChild(document.createTextNode(input.value || '-'), input); });
+            clone.style.fontSize = '10px';
+            const wrapper = document.createElement('div');
+            wrapper.style.cssText = 'padding:12px; font-family:Arial,sans-serif; background:white;';
+            wrapper.innerHTML = `<div style="background:#0f172a;color:white;padding:10px 14px;font-weight:bold;font-size:13px;border-radius:6px 6px 0 0;">Nilai Keaktifan — Kelas ${cls} (${sub})</div>`;
+            wrapper.appendChild(clone);
+            const opt = { margin: 8, filename: `Nilai_Keaktifan_${sub.replace(/\//g,'_')}_Kelas_${cls}.pdf`, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' } };
+            html2pdf().set(opt).from(wrapper).save().then(() => UI.toast("PDF Keaktifan berhasil diunduh!", "success")).catch(() => UI.toast("Gagal mencetak PDF.", "error"));
+        };
+
         function renderNilaiSikap() {
             let classOptions = ''; 
             if (appState.user.role === 'Wali Kelas') classOptions = `<option value="${appState.user.assignedClass}">${appState.user.assignedClass}</option>`;
@@ -1177,6 +1219,32 @@
             if(cell) cell.innerText = avg !== null ? avg : '-';
             recalculateAverage(el.dataset.s, el.dataset.sub); 
             saveDataToCloud('grades');
+        };
+
+        window.downloadExcelSikap = () => {
+            if(typeof XLSX === 'undefined') { UI.toast("Alat Excel sedang dimuat.", "error"); return; }
+            const cls = UI.val('filter-class-sikap'); const sub = UI.val('filter-subject-sikap');
+            if(!cls || !sub) { UI.toast("Pilih kelas dan mapel terlebih dahulu!", "error"); return; }
+            let table = document.getElementById("sikap-table-export"); let clone = table.cloneNode(true);
+            clone.querySelectorAll("input").forEach(input => { input.parentNode.replaceChild(document.createTextNode(input.value || ''), input); });
+            let wb = XLSX.utils.table_to_book(clone, {sheet:"Sikap"});
+            XLSX.writeFile(wb, `Penilaian_Sikap_${sub.replace(/\//g,'_')}_Kelas_${cls}.xlsx`);
+            UI.toast("File Excel Sikap berhasil diunduh!", "success");
+        };
+
+        window.printPDFSikap = () => {
+            const cls = UI.val('filter-class-sikap'); const sub = UI.val('filter-subject-sikap');
+            if(!cls || !sub) { UI.toast("Pilih kelas dan mapel terlebih dahulu!", "error"); return; }
+            UI.toast("Merakit PDF Sikap...", "success");
+            let table = document.getElementById("sikap-table-export"); let clone = table.cloneNode(true);
+            clone.querySelectorAll("input").forEach(input => { input.parentNode.replaceChild(document.createTextNode(input.value || '-'), input); });
+            clone.style.fontSize = '10px';
+            const wrapper = document.createElement('div');
+            wrapper.style.cssText = 'padding:12px; font-family:Arial,sans-serif; background:white;';
+            wrapper.innerHTML = `<div style="background:#0f172a;color:white;padding:10px 14px;font-weight:bold;font-size:13px;border-radius:6px 6px 0 0;">Penilaian Sikap — Kelas ${cls} (${sub})</div>`;
+            wrapper.appendChild(clone);
+            const opt = { margin: 8, filename: `Penilaian_Sikap_${sub.replace(/\//g,'_')}_Kelas_${cls}.pdf`, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' } };
+            html2pdf().set(opt).from(wrapper).save().then(() => UI.toast("PDF Sikap berhasil diunduh!", "success")).catch(() => UI.toast("Gagal mencetak PDF.", "error"));
         };
 
         // ============================================================
@@ -2031,6 +2099,31 @@
                             <div><label class="block text-xs font-bold text-gray-500 mb-1">Tanggal Terbit Rapot (PTS)</label><input type="text" id="set-mid-print-date" class="w-full border border-gray-300 p-3 rounded-lg bg-gray-50 font-semibold text-purple-900" value="${appState.settings.midPrintDate || appState.settings.printDate}"></div>
                         </div>
 
+                        <!-- BRANKAS ARSIP RAPOR PER SEMESTER (ANTI HILANG & ANTI PENUH 1 MB) -->
+                        <div class="mt-8 pt-6 border-t border-gray-200">
+                            <div class="bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-50 border border-indigo-200 rounded-2xl p-5 md:p-6">
+                                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+                                    <div>
+                                        <h3 class="font-bold text-indigo-950 flex items-center text-lg">
+                                            <i class="fas fa-archive text-indigo-600 mr-2"></i> Brankas Arsip Rapor Per Semester
+                                        </h3>
+                                        <p class="text-xs text-slate-600 mt-1">
+                                            Simpan salinan utuh rapor (nilai, deskripsi, kehadiran, ekstra, catatan, wali kelas & kepsek) sebelum berganti semester agar tetap bisa dicetak ulang kapan saja jika rapor orang tua hilang.
+                                        </p>
+                                    </div>
+                                    <div class="flex flex-col sm:flex-row gap-2 shrink-0">
+                                        <button type="button" onclick="archiveCurrentSemester()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-md transition flex items-center justify-center gap-2">
+                                            <i class="fas fa-box-archive"></i> Arsipkan Semester Ini (${appState.settings.academicYear} - ${appState.settings.semester})
+                                        </button>
+                                        <button type="button" onclick="clearActiveGradesForNewSemester()" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-md transition flex items-center justify-center gap-2" title="Kosongkan hanya input nilai untuk memulai semester baru tanpa menghapus arsip maupun data siswa">
+                                            <i class="fas fa-broom"></i> Bersihkan Nilai Aktif (Semester Baru)
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="settings-archive-list" class="space-y-2 mt-4"></div>
+                            </div>
+                        </div>
+
                         <div class="pt-8 mt-8 border-t border-gray-200 flex flex-col md:flex-row justify-between gap-4">
                             <div class="flex flex-col sm:flex-row gap-3">
                                 <button type="button" onclick="resetDatabase()" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-300 px-5 py-3.5 rounded-xl font-bold transition shadow-sm"><i class="fas fa-trash-alt mr-2"></i> Kosongkan Data (Bahaya)</button>
@@ -2042,7 +2135,251 @@
                 </div>
             `;
             UI.html('view-pengaturan', content);
+            renderArchiveListInSettings();
         }
+
+        // ============================================================
+        // MESIN BRANKAS ARSIP RAPOR PER SEMESTER (TERPISAH PER KELAS)
+        // ============================================================
+        window.renderArchiveListInSettings = () => {
+            const container = document.getElementById('settings-archive-list');
+            if (!container) return;
+            const list = Object.values(appState.archivesIndex || {}).sort((a, b) => (b.archivedAt || '').localeCompare(a.archivedAt || ''));
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="bg-white/80 border border-dashed border-indigo-200 rounded-xl p-4 text-center text-xs text-slate-500 font-semibold"><i class="fas fa-folder-open mr-1 text-indigo-400"></i> Belum ada arsip rapor yang tersimpan. Klik tombol <b>Arsipkan Semester Ini</b> setelah pengisian nilai selesai.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(a => {
+                const dt = a.archivedAt ? new Date(a.archivedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+                return `
+                    <div class="bg-white border border-indigo-100 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="bg-indigo-100 text-indigo-800 text-[10px] font-black px-2 py-0.5 rounded uppercase">Arsip Terkunci</span>
+                                <span class="font-bold text-slate-800 text-sm">Tahun Ajaran ${a.academicYear} — Semester ${a.semester}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-1">
+                                <i class="fas fa-users mr-1 text-indigo-400"></i> ${a.studentCount || 0} Siswa (${(a.classes || []).length} Kelas) &bull; Diarsipkan: ${dt} oleh ${a.archivedBy || 'Admin'}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" onclick="openArchiveInRapot('${a.id}')" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-lg text-xs font-bold transition">
+                                <i class="fas fa-eye mr-1"></i> Buka di E-Rapot
+                            </button>
+                            <button type="button" onclick="deleteSemesterArchive('${a.id}')" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-3 py-1.5 rounded-lg text-xs font-bold transition" title="Hapus Arsip">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.archiveCurrentSemester = () => {
+            if (!db) { UI.toast("Tidak terhubung ke Cloud!", "error"); return; }
+            if (!appState.students || appState.students.length === 0) {
+                UI.toast("Belum ada data siswa untuk diarsipkan!", "error");
+                return;
+            }
+            const ay = (appState.settings.academicYear || '2026/2027').trim();
+            const sem = (appState.settings.semester || 'Ganjil').trim();
+            const archiveId = `arsip_${ay.replace(/[^a-zA-Z0-9]/g, '-')}_${sem.toLowerCase().replace(/[^a-zA-Z0-9]/g, '')}`;
+            const exists = !!(appState.archivesIndex && appState.archivesIndex[archiveId]);
+
+            const msg = exists
+                ? `Arsip untuk <b>${ay} - Semester ${sem}</b> sudah ada.<br><br>Ingin <b>memperbarui</b> salinan arsip dengan data nilai terbaru saat ini?`
+                : `Simpan salinan utuh seluruh rapor <b>${ay} - Semester ${sem}</b> ke Brankas Arsip Cloud?<br><br><span class="text-xs text-slate-500">Data akan dibekukan aman per kelas dan dapat dicetak ulang kapan saja.</span>`;
+
+            UI.confirm(msg, async () => {
+                UI.showLoading();
+                try {
+                    const archivedClasses = [];
+                    let totalArchivedStudents = 0;
+                    const classSet = new Set([...SCHOOL_DATA.classes, ...appState.students.map(s => s.class).filter(Boolean)]);
+
+                    for (const cls of classSet) {
+                        const stdsInClass = appState.students.filter(s => s.class === cls);
+                        if (stdsInClass.length === 0) continue;
+
+                        archivedClasses.push(cls);
+                        totalArchivedStudents += stdsInClass.length;
+
+                        const isFaseA = ['IA', 'IB', 'II'].includes(cls);
+                        const isFaseB = ['IIIA', 'IIIB', 'IIIC', 'IVA', 'IVB'].includes(cls);
+                        const waliData = appState.teachers.find(t => t.role === 'Wali Kelas' && t.assignedClass === cls);
+
+                        const frozenStudents = stdsInClass.map(student => {
+                            const sId = student.id;
+                            const frozenSubjects = [];
+                            SCHOOL_DATA.subjects.forEach(sub => {
+                                if (sub.includes('Agama') && !sub.includes(student.religion)) return;
+                                if (sub === 'IPAS' && isFaseA) return;
+                                if (sub === 'KKA (Koding dan Kecerdasan Artifisial)' && (isFaseA || isFaseB)) return;
+
+                                const score = getNilaiAkhir(sId, sub);
+                                const kktpA = appState.thresholds[`${sub}_${cls}_kktp_A`] !== undefined ? parseFloat(appState.thresholds[`${sub}_${cls}_kktp_A`]) : 90;
+                                const kktpB = appState.thresholds[`${sub}_${cls}_kktp_B`] !== undefined ? parseFloat(appState.thresholds[`${sub}_${cls}_kktp_B`]) : 80;
+                                const kktpC = appState.thresholds[`${sub}_${cls}_kktp_C`] !== undefined ? parseFloat(appState.thresholds[`${sub}_${cls}_kktp_C`]) : 70;
+
+                                let pred = 'D';
+                                if (score !== '-') {
+                                    if (score >= kktpA) pred = 'A';
+                                    else if (score >= kktpB) pred = 'B';
+                                    else if (score >= kktpC) pred = 'C';
+                                } else {
+                                    pred = '-';
+                                }
+
+                                let desc = pred !== '-'
+                                    ? (appState.descriptions[`${sub}_${cls}_${pred}`] || appState.descriptions[`${sub}_${pred}`] || `{nama} menunjukkan capaian yang ${pred === 'A' ? 'Sangat Baik' : pred === 'B' ? 'Baik' : pred === 'C' ? 'Cukup' : 'Perlu Bimbingan'} pada pelajaran {mapel}.`)
+                                    : 'Belum ada penilaian.';
+                                desc = desc.replace(/{mapel}/g, sub).replace(/{nama}/g, student.name);
+
+                                frozenSubjects.push({ sub, score, pred, desc });
+                            });
+
+                            return {
+                                id: student.id,
+                                name: student.name,
+                                nis: student.nis || '-',
+                                class: cls,
+                                religion: student.religion || '',
+                                gender: student.gender || 'L',
+                                subjects: frozenSubjects,
+                                att: getAttendanceTotals(sId),
+                                kokurikuler: (appState.grades[`${sId}_kokurikuler`] || '').trim(),
+                                eks1_nama: (appState.grades[`${sId}_eks1_nama`] || '').trim(),
+                                eks1_ket: appState.grades[`${sId}_eks1_ket`] || '',
+                                eks2_nama: (appState.grades[`${sId}_eks2_nama`] || '').trim(),
+                                eks2_ket: appState.grades[`${sId}_eks2_ket`] || '',
+                                catatan: appState.grades[`${sId}_catatan`] || ''
+                            };
+                        });
+
+                        const classDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', `${archiveId}_class_${cls}`);
+                        await setDoc(classDocRef, {
+                            archiveId,
+                            className: cls,
+                            wali: waliData ? { name: waliData.name, nip: waliData.nip || '-' } : { name: '-', nip: '-' },
+                            students: frozenStudents
+                        });
+                    }
+
+                    // Simpan metadata & kop rapor semester tersebut (tanpa loginBg/dashBg agar ringan)
+                    const metaSettings = {
+                        schoolName: appState.settings.schoolName || "SD NEGERI 06 MANADO",
+                        schoolAddress: appState.settings.schoolAddress || "",
+                        academicYear: ay,
+                        semester: sem,
+                        reportTitle: appState.settings.reportTitle || "LAPORAN HASIL BELAJAR",
+                        semReportTitle: appState.settings.semReportTitle || `ASESMEN SUMATIF AKHIR SEMESTER ${sem.toUpperCase()}`,
+                        midReportTitle: appState.settings.midReportTitle || "SUMATIF LINGKUP MATERI",
+                        headmasterName: appState.settings.headmasterName || "-",
+                        headmasterNip: appState.settings.headmasterNip || "-",
+                        printDate: appState.settings.printDate || "",
+                        midPrintDate: appState.settings.midPrintDate || appState.settings.printDate || "",
+                        kopLeftLogo: appState.settings.kopLeftLogo || "Lambang_Kota_Manado.jpg",
+                        kopRightLogo: appState.settings.kopRightLogo || "cropped-Logo-Tut-Wuri-Handayani-PNG-Warna-1.webp"
+                    };
+
+                    const archivedAt = new Date().toISOString();
+                    const metaDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', `${archiveId}_meta`);
+                    await setDoc(metaDocRef, {
+                        id: archiveId,
+                        academicYear: ay,
+                        semester: sem,
+                        archivedAt,
+                        archivedBy: appState.user?.name || 'Admin',
+                        classes: archivedClasses,
+                        studentCount: totalArchivedStudents,
+                        settings: metaSettings
+                    });
+
+                    // Perbarui daftar index arsip
+                    const indexRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', 'index');
+                    await setDoc(indexRef, {
+                        archives: {
+                            [archiveId]: {
+                                id: archiveId,
+                                academicYear: ay,
+                                semester: sem,
+                                archivedAt,
+                                archivedBy: appState.user?.name || 'Admin',
+                                classes: archivedClasses,
+                                studentCount: totalArchivedStudents
+                            }
+                        }
+                    }, { merge: true });
+
+                    delete appState.archiveCache[archiveId];
+                    UI.hideLoading();
+                    UI.toast(`Berhasil mengarsipkan ${totalArchivedStudents} rapor (${ay} - ${sem})!`, 'success');
+                } catch (err) {
+                    console.error("Gagal mengarsipkan semester:", err);
+                    UI.hideLoading();
+                    UI.toast("Gagal menyimpan arsip ke Cloud. Periksa koneksi internet.", "error");
+                }
+            });
+        };
+
+        window.clearActiveGradesForNewSemester = () => {
+            UI.confirm(
+                `<b>Bersihkan Nilai Aktif untuk Semester Baru?</b><br><br>
+                <span class="text-xs text-slate-600">Tindakan ini hanya mengosongkan tabel input nilai (TP, LM, STS, SAS, Keaktifan, Sikap, Ekstra, Catatan) agar siap diisi untuk semester baru.<br><br>
+                ✅ <b>Data Siswa, Data Guru, Pengaturan, Deskripsi, dan Brankas Arsip Rapor TIDAK AKAN TERHAPUS.</b><br>
+                ⚠️ Pastikan Bapak/Ibu sudah menekan tombol <b>Arsipkan Semester Ini</b> terlebih dahulu!</span>`,
+                async () => {
+                    UI.showLoading();
+                    try {
+                        appState.grades = {};
+                        const gradesRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_grades', 'data');
+                        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06', 'appState');
+                        await setDoc(gradesRef, { grades: {} });
+                        await setDoc(docRef, { grades: {} }, { merge: true });
+                        UI.hideLoading();
+                        UI.toast("Nilai aktif berhasil dibersihkan! Siap untuk semester baru.", "success");
+                    } catch (err) {
+                        console.error(err);
+                        UI.hideLoading();
+                        UI.toast("Gagal membersihkan nilai aktif.", "error");
+                    }
+                }
+            );
+        };
+
+        window.deleteSemesterArchive = (archiveId) => {
+            const info = appState.archivesIndex?.[archiveId];
+            if (!info) return;
+            UI.confirm(`Hapus permanen arsip rapor <b>${info.academicYear} - Semester ${info.semester}</b>?`, async () => {
+                UI.showLoading();
+                try {
+                    const classes = info.classes || [];
+                    for (const cls of classes) {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', `${archiveId}_class_${cls}`)).catch(() => {});
+                    }
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', `${archiveId}_meta`)).catch(() => {});
+
+                    const nextArchives = { ...(appState.archivesIndex || {}) };
+                    delete nextArchives[archiveId];
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', 'index'), { archives: nextArchives });
+
+                    delete appState.archiveCache[archiveId];
+                    UI.hideLoading();
+                    UI.toast("Arsip rapor dihapus.", "success");
+                } catch (err) {
+                    console.error(err);
+                    UI.hideLoading();
+                    UI.toast("Gagal menghapus arsip.", "error");
+                }
+            });
+        };
+
+        window.openArchiveInRapot = (archiveId) => {
+            window.pendingArchiveToOpen = archiveId;
+            switchView('rapot');
+        };
 
         // KOMPRESOR WEBP TRANSPARAN
         window.handleImageSetting = (event, settingKey) => {
@@ -2249,6 +2586,17 @@
                         <button onclick="printAllRapot()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg font-semibold shadow transition"><i class="fas fa-layer-group mr-1"></i> Print Semua (1 Kelas)</button>
                     </div>
                 </div>
+
+                <!-- PEMILIH PERIODE / BRANKAS ARSIP RAPOR -->
+                <div class="bg-indigo-50 border border-indigo-200 p-4 rounded-xl mb-4 no-print shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <label class="text-xs font-black text-indigo-900 uppercase tracking-wider flex items-center gap-2 shrink-0">
+                            <i class="fas fa-archive text-indigo-600 text-base"></i> Periode / Brankas Arsip Rapor:
+                        </label>
+                        <select id="rapot-archive-source" onchange="handleRapotArchiveChange()" class="flex-1 border border-indigo-300 p-2.5 font-bold bg-white text-indigo-950 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 text-sm"></select>
+                    </div>
+                    <div id="rapot-archive-banner" class="hidden mt-3 bg-amber-50 border border-amber-300 text-amber-900 px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2"></div>
+                </div>
                 
                 <div class="bg-white p-4 rounded-xl border mb-6 flex flex-col md:flex-row gap-4 no-print shadow-sm">
                     <div class="flex-1">
@@ -2276,13 +2624,238 @@
                     <div id="rapot-preview" class="bg-white shadow-2xl border hidden text-black min-w-[800px]" style="font-family: 'Times New Roman', Times, serif; max-width: 800px; margin: 0 auto; line-height: 1.5; color: black !important;"></div>
                 </div>
             `;
-            UI.html('view-rapot', content); if(appState.user && appState.user.role === 'Wali Kelas') loadRapotStds();
+            UI.html('view-rapot', content);
+            refreshRapotArchiveDropdown();
+            if (window.pendingArchiveToOpen) {
+                const sel = document.getElementById('rapot-archive-source');
+                if (sel) sel.value = window.pendingArchiveToOpen;
+                window.pendingArchiveToOpen = null;
+                handleRapotArchiveChange();
+            } else if(appState.user && appState.user.role === 'Wali Kelas') {
+                loadRapotStds();
+            }
         }
 
-        window.loadRapotStds = () => {
+        window.refreshRapotArchiveDropdown = () => {
+            const sel = document.getElementById('rapot-archive-source');
+            if (!sel) return;
+            const prevVal = sel.value || 'ACTIVE';
+            const list = Object.values(appState.archivesIndex || {}).sort((a, b) => (b.archivedAt || '').localeCompare(a.archivedAt || ''));
+
+            let opts = `<option value="ACTIVE">🟢 Semester Aktif Sekarang (${appState.settings.academicYear} - ${appState.settings.semester})</option>`;
+            list.forEach(a => {
+                opts += `<option value="${a.id}">📦 Arsip: ${a.academicYear} - Semester ${a.semester} (${a.studentCount || 0} Siswa)</option>`;
+            });
+            sel.innerHTML = opts;
+            if (prevVal === 'ACTIVE' || (appState.archivesIndex && appState.archivesIndex[prevVal])) {
+                sel.value = prevVal;
+            }
+        };
+
+        window.loadArchiveMeta = async (archiveId) => {
+            if (appState.archiveCache[archiveId]?.meta) return appState.archiveCache[archiveId].meta;
+            const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', `${archiveId}_meta`));
+            if (!snap.exists()) return null;
+            if (!appState.archiveCache[archiveId]) appState.archiveCache[archiveId] = { classes: {} };
+            appState.archiveCache[archiveId].meta = snap.data();
+            return snap.data();
+        };
+
+        window.loadArchiveClassData = async (archiveId, cls) => {
+            if (appState.archiveCache[archiveId]?.classes?.[cls]) return appState.archiveCache[archiveId].classes[cls];
+            const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_arsip', `${archiveId}_class_${cls}`));
+            if (!snap.exists()) return null;
+            if (!appState.archiveCache[archiveId]) appState.archiveCache[archiveId] = { classes: {} };
+            appState.archiveCache[archiveId].classes[cls] = snap.data();
+            return snap.data();
+        };
+
+        window.handleRapotArchiveChange = async () => {
+            const source = UI.val('rapot-archive-source') || 'ACTIVE';
+            const banner = document.getElementById('rapot-archive-banner');
+            const clsSel = document.getElementById('rapot-class');
+            const stdSel = document.getElementById('rapot-student');
+            UI.hide('rapot-preview');
+
+            if (source === 'ACTIVE') {
+                if (banner) banner.classList.add('hidden');
+                let classOptions = appState.user.role === 'Wali Kelas'
+                    ? `<option value="${appState.user.assignedClass}">${appState.user.assignedClass}</option>`
+                    : '<option value="">-- Pilih Kelas --</option>' + SCHOOL_DATA.classes.map(c => `<option value="${c}">Kelas ${c}</option>`).join('');
+                clsSel.innerHTML = classOptions;
+                if (appState.user.role === 'Wali Kelas') {
+                    loadRapotStds();
+                } else {
+                    stdSel.innerHTML = '<option value="">Pilih Kelas Dahulu</option>';
+                    stdSel.disabled = true;
+                }
+                return;
+            }
+
+            UI.showLoading();
+            try {
+                const meta = await loadArchiveMeta(source);
+                UI.hideLoading();
+                if (!meta) {
+                    UI.toast("Data arsip tidak ditemukan!", "error");
+                    return;
+                }
+                const dt = meta.archivedAt ? new Date(meta.archivedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
+                if (banner) {
+                    banner.innerHTML = `<i class="fas fa-lock text-amber-600 text-base shrink-0"></i><span><b>MODE ARSIP TERKUNCI:</b> Menampilkan salinan rapor resmi <b>${meta.academicYear} - Semester ${meta.semester}</b> (Diarsipkan ${dt}). Data aman & siap cetak ulang kapan saja.</span>`;
+                    banner.classList.remove('hidden');
+                }
+                const classes = meta.classes || [];
+                clsSel.innerHTML = '<option value="">-- Pilih Kelas Arsip --</option>' + classes.map(c => `<option value="${c}">Kelas ${c}</option>`).join('');
+                stdSel.innerHTML = '<option value="">Pilih Kelas Dahulu</option>';
+                stdSel.disabled = true;
+            } catch (err) {
+                console.error(err);
+                UI.hideLoading();
+                UI.toast("Gagal membuka arsip dari Cloud.", "error");
+            }
+        };
+
+        window.loadRapotStds = async () => {
+            const source = UI.val('rapot-archive-source') || 'ACTIVE';
             const cls = UI.val('rapot-class'); const sel = document.getElementById('rapot-student');
             if(!cls){ sel.innerHTML='<option value="">Pilih Kelas Dahulu</option>'; sel.disabled=true; UI.hide('rapot-preview'); return; }
+
+            if (source !== 'ACTIVE') {
+                UI.showLoading();
+                try {
+                    const clsData = await loadArchiveClassData(source, cls);
+                    UI.hideLoading();
+                    const stds = clsData?.students || [];
+                    let html = '<option value="">-- Pilih Siswa Arsip --</option>';
+                    stds.forEach(s => html += `<option value="${s.id}">${s.name} (${s.nis || '-'})</option>`);
+                    sel.innerHTML = html;
+                    sel.disabled = false;
+                } catch (err) {
+                    console.error(err);
+                    UI.hideLoading();
+                    UI.toast("Gagal memuat daftar siswa arsip.", "error");
+                }
+                return;
+            }
+
             let html = '<option value="">-- Pilih Siswa --</option>'; appState.students.filter(s => s.class === cls).forEach(s => html += `<option value="${s.id}">${s.name}</option>`); sel.innerHTML = html; sel.disabled = false;
+        };
+
+        // RENDER FORMAT RAPOR DARI DATA ARSIP TERBEKU (100% SAMA PERSIS FORMAT RESMI)
+        window.getArchivedRapotHTML = (archivedStudent, cls, type = 'semester', meta, waliData) => {
+            const set = meta?.settings || appState.settings;
+            const isMid = type === 'mid';
+            let gradesHtml = '';
+            let idx = 1;
+
+            (archivedStudent.subjects || []).forEach(item => {
+                if (isMid) {
+                    gradesHtml += `<tr><td width="5%" style="border:1px solid black; padding:7px; text-align:center;">${idx++}</td><td width="75%" style="border:1px solid black; padding:7px; font-weight:bold;">${item.sub}</td><td width="20%" style="border:1px solid black; padding:7px; text-align:center; font-weight:bold; font-size:14px;">${item.score}</td></tr>`;
+                } else {
+                    gradesHtml += `<tr style="page-break-inside: avoid; break-inside: avoid;"><td width="5%" style="border:1px solid black; padding:9px 5px; text-align:center; vertical-align:middle; font-size:12pt;">${idx++}</td><td width="24%" style="border:1px solid black; padding:9px 7px; font-weight:bold; vertical-align:middle; font-size:12pt; line-height:1.4;">${item.sub}</td><td width="10%" style="border:1px solid black; padding:9px 5px; text-align:center; vertical-align:middle; font-weight:bold; font-size:12pt;">${item.score}</td><td width="9%" style="border:1px solid black; padding:9px 5px; text-align:center; vertical-align:middle; font-weight:bold; font-size:12pt;">${item.pred}</td><td width="52%" style="border:1px solid black; padding:9px 8px; font-size:12pt; line-height:1.45; text-align:justify; vertical-align:top;">${item.desc}</td></tr>`;
+                }
+            });
+
+            const att = archivedStudent.att || { Sakit: 0, Izin: 0, Alpa: 0 };
+            const kokuText = (archivedStudent.kokurikuler || '').trim() || '-';
+            const eks1Nama = (archivedStudent.eks1_nama || '').trim() || 'Pramuka';
+            const eks1Ket = (archivedStudent.eks1_ket || '').trim() || '-';
+            const eks2NamaRaw = (archivedStudent.eks2_nama || '').trim();
+            const eks2KetRaw = (archivedStudent.eks2_ket || '').trim();
+            const catatanText = archivedStudent.catatan || '';
+
+            const tableHeader = isMid
+                ? `<tr><td width="5%" style="border:1px solid black; padding:7px; text-align:center;">No</td><td width="75%" style="border:1px solid black; padding:7px;">Mata Pelajaran</td><td width="20%" style="border:1px solid black; padding:7px; text-align:center;">Nilai Akhir</td></tr>`
+                : `<tr><td width="5%" style="border:1px solid black; padding:8px 5px; text-align:center; font-size:12pt;">No</td><td width="24%" style="border:1px solid black; padding:8px 7px; font-size:12pt;">Mata Pelajaran</td><td width="10%" style="border:1px solid black; padding:8px 5px; text-align:center; font-size:12pt;">Nilai Akhir</td><td width="9%" style="border:1px solid black; padding:8px 5px; text-align:center; font-size:12pt;">Predikat</td><td width="52%" style="border:1px solid black; padding:8px 8px; text-align:center; font-size:12pt;">Capaian Kompetensi / Deskripsi</td></tr>`;
+
+            const line1 = (set.reportTitle || 'LAPORAN HASIL BELAJAR').replace(/ /g, '&nbsp;');
+            const titleHtml = isMid
+                ? `<div style="text-align:center; margin-bottom:15px; font-family: 'Times New Roman', Times, serif; font-weight: bold; font-size: 15px;"><u>${line1}</u><br><u>${(set.midReportTitle || 'SUMATIF LINGKUP MATERI').replace(/ /g, '&nbsp;')}</u></div>`
+                : `<div style="text-align:center; margin: 10px 0 14px 0; font-family: 'Times New Roman', Times, serif; font-weight: bold; font-size: 13pt; line-height: 1.5;"><u>${line1}</u><br><u>${(set.semReportTitle || `ASESMEN SUMATIF AKHIR SEMESTER ${(set.semester || 'Ganjil').toUpperCase()}`).replace(/ /g, '&nbsp;')}</u></div>`;
+
+            const safeSchoolName = (set.schoolName || '').replace(/ /g, '&nbsp;');
+            const printDateStr = isMid ? (set.midPrintDate || set.printDate) : set.printDate;
+
+            const buildEkstraRows = (pad, fSize) => {
+                let r = `<tr><td width="7%" style="border:1px solid black; padding:${pad}; text-align:center; vertical-align:top; font-size:${fSize};">1</td><td width="28%" style="border:1px solid black; padding:${pad}; vertical-align:top; font-size:${fSize};">${eks1Nama}</td><td width="65%" style="border:1px solid black; padding:${pad}; text-align:justify; vertical-align:top; font-size:${fSize}; line-height:1.4;">${eks1Ket}</td></tr>`;
+                if (eks2NamaRaw || eks2KetRaw) {
+                    r += `<tr><td width="7%" style="border:1px solid black; padding:${pad}; text-align:center; vertical-align:top; font-size:${fSize};">2</td><td width="28%" style="border:1px solid black; padding:${pad}; vertical-align:top; font-size:${fSize};">${eks2NamaRaw || '-'}</td><td width="65%" style="border:1px solid black; padding:${pad}; text-align:justify; vertical-align:top; font-size:${fSize}; line-height:1.4;">${eks2KetRaw || '-'}</td></tr>`;
+                }
+                return r;
+            };
+
+            if (isMid) {
+                return `
+                    <div style="padding: 16px; background: white; color: black; font-family: 'Times New Roman', Times, serif; width: 100%; box-sizing: border-box;">
+                        <table style="width: 100%; border-bottom: 3px double black; margin-bottom: 10px; padding-bottom: 5px; border-collapse: collapse;">
+                            <tr>
+                                <td width="15%" style="text-align: center; vertical-align: middle;"><img src="${set.kopLeftLogo}" width="78" height="78" style="width: 78px; height: 78px; object-fit: contain;"></td>
+                                <td width="70%" style="text-align: center; vertical-align: middle; line-height: 1.25;">
+                                    <h3 style="margin:0; font-size:14pt; font-weight:bold;">PEMERINTAH&nbsp;KOTA&nbsp;MANADO</h3>
+                                    <h3 style="margin:0; font-size:14pt; font-weight:bold;">DINAS&nbsp;PENDIDIKAN&nbsp;DAN&nbsp;KEBUDAYAAN</h3>
+                                    <h2 style="margin:4px 0; font-size:17pt; font-weight:900;">${safeSchoolName}</h2>
+                                    <p style="margin:0; font-size:11pt; font-style:italic;">${set.schoolAddress}</p>
+                                </td>
+                                <td width="15%" style="text-align: center; vertical-align: middle;"><img src="${set.kopRightLogo}" width="78" height="78" style="width: 78px; height: 78px; object-fit: contain;"></td>
+                            </tr>
+                        </table>
+                        ${titleHtml}
+                        <table style="width:100%; font-size:13px; margin-bottom:12px; border-collapse: collapse;">
+                            <tr><td width="15%" style="padding: 2px;">Nama</td><td width="55%" style="padding: 2px;">: <b>${archivedStudent.name}</b></td><td width="15%" style="padding: 2px;">Kelas</td><td width="15%" style="padding: 2px;">: <b>${cls}</b></td></tr>
+                            <tr><td width="15%" style="padding: 2px;">NISN</td><td width="55%" style="padding: 2px;">: ${archivedStudent.nis}</td><td width="15%" style="padding: 2px;">Semester</td><td width="15%" style="padding: 2px;">: ${set.semester}</td></tr>
+                        </table>
+                        <h4 style="margin-bottom:6px; font-weight:bold; font-size:13px;">A. Pencapaian Akademik</h4>
+                        <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:13px;"><thead style="background-color:#e5e7eb; font-weight:bold;">${tableHeader}</thead><tbody>${gradesHtml}</tbody></table>
+                        <table style="width:100%; border-collapse:collapse; margin-bottom:10px; font-size:12px;"><tr style="background-color:#e5e7eb; font-weight:bold;"><td style="border:1px solid black; padding:5px 8px; text-align:center;">Kokurikuler</td></tr><tr><td style="border:1px solid black; padding:6px 8px; text-align:justify; line-height:1.4;">${kokuText}</td></tr></table>
+                        <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:12px;"><tr style="background-color:#e5e7eb; font-weight:bold;"><td width="7%" style="border:1px solid black; padding:5px; text-align:center;">No.</td><td width="28%" style="border:1px solid black; padding:5px; text-align:center;">Ekstrakurikuler</td><td width="65%" style="border:1px solid black; padding:5px; text-align:center;">Keterangan</td></tr>${buildEkstraRows('5px 7px', '12px')}</table>
+                        <table style="width: 100%; margin-bottom: 10px; font-size: 12px; border-collapse: collapse;">
+                            <tr>
+                                <td width="46%" style="vertical-align: top;"><h4 style="font-weight:bold; margin-bottom:5px; font-size:12px;">Ketidakhadiran</h4><table style="width:100%; border-collapse:collapse;"><tr><td width="70%" style="border:1px solid black; padding:5px;">Sakit</td><td width="30%" style="border:1px solid black; padding:5px; text-align:center;">${att.Sakit} hari</td></tr><tr><td width="70%" style="border:1px solid black; padding:5px;">Izin</td><td width="30%" style="border:1px solid black; padding:5px; text-align:center;">${att.Izin} hari</td></tr><tr><td width="70%" style="border:1px solid black; padding:5px;">Alpa Tanpa Keterangan</td><td width="30%" style="border:1px solid black; padding:5px; text-align:center;">${att.Alpa} hari</td></tr></table></td>
+                                <td width="4%"></td>
+                                <td width="50%" style="vertical-align: top;"><h4 style="font-weight:bold; font-size:12px; margin-bottom:5px;">Catatan Wali Kelas</h4><div style="border:1px solid black; padding:8px; min-height:74px; font-size:12px; font-style:italic; box-sizing:border-box;">"${catatanText}"</div></td>
+                            </tr>
+                        </table>
+                        <table style="width:100%; text-align:center; font-size:13px; margin-top:5px; border-collapse: collapse;">
+                            <tr><td width="33%" style="vertical-align: top;">Mengetahui,<br>Orang Tua/Wali<div style="height: 45px;"></div>_________________</td><td width="34%"></td><td width="33%" style="vertical-align: top;">${printDateStr}<br>Wali Kelas<div style="height: 45px;"></div><b><u>${waliData?waliData.name:'-'}</u></b><br>NIP. ${waliData?waliData.nip:'-'}</td></tr>
+                            <tr><td colspan="3" style="padding-top:10px; vertical-align: top;">Kepala Satuan Pendidikan<div style="height: 45px;"></div><b><u>${set.headmasterName}</u></b><br>NIP. ${set.headmasterNip}</td></tr>
+                        </table>
+                    </div>
+                `;
+            }
+
+            return `
+                <div style="padding: 12px 16px; background: white; color: black; font-family: 'Times New Roman', Times, serif; width: 100%; box-sizing: border-box;">
+                    <table style="width: 100%; border-bottom: 3px double black; margin-bottom: 10px; padding-bottom: 6px; border-collapse: collapse;">
+                        <tr>
+                            <td width="15%" style="text-align: center; vertical-align: middle;"><img src="${set.kopLeftLogo}" width="78" height="78" style="width: 78px; height: 78px; object-fit: contain;"></td>
+                            <td width="70%" style="text-align: center; vertical-align: middle; line-height: 1.25;">
+                                <h3 style="margin:0; font-size:14pt; font-weight:bold;">PEMERINTAH&nbsp;KOTA&nbsp;MANADO</h3>
+                                <h3 style="margin:0; font-size:14pt; font-weight:bold;">DINAS&nbsp;PENDIDIKAN&nbsp;DAN&nbsp;KEBUDAYAAN</h3>
+                                <h2 style="margin:4px 0; font-size:17pt; font-weight:900;">${safeSchoolName}</h2>
+                                <p style="margin:0; font-size:11pt; font-style:italic;">${set.schoolAddress}</p>
+                            </td>
+                            <td width="15%" style="text-align: center; vertical-align: middle;"><img src="${set.kopRightLogo}" width="78" height="78" style="width: 78px; height: 78px; object-fit: contain;"></td>
+                        </tr>
+                    </table>
+                    ${titleHtml}
+                    <table style="width:100%; font-size:12pt; margin-bottom:12px; border-collapse: collapse; line-height: 1.45;">
+                        <tr><td width="20%" style="padding: 2px;">Nama Peserta Didik</td><td width="44%" style="padding: 2px;">: <b>${archivedStudent.name}</b></td><td width="18%" style="padding: 2px;">Kelas</td><td width="18%" style="padding: 2px;">: <b>${cls}</b></td></tr>
+                        <tr><td width="20%" style="padding: 2px;">NISN</td><td width="44%" style="padding: 2px;">: ${archivedStudent.nis}</td><td width="18%" style="padding: 2px;">Semester</td><td width="18%" style="padding: 2px;">: ${set.semester}</td></tr>
+                        <tr><td width="20%" style="padding: 2px;">Nama Sekolah</td><td width="44%" style="padding: 2px;">: ${set.schoolName}</td><td width="18%" style="padding: 2px;">Tahun Pelajaran</td><td width="18%" style="padding: 2px;">: ${set.academicYear}</td></tr>
+                    </table>
+                    <h4 style="margin-bottom:6px; font-weight:bold; font-size:12pt;">A. Pencapaian Akademik</h4>
+                    <table class="rapot-semester-table" style="width:100%; border-collapse:collapse; margin-bottom:16px; font-size:12pt;"><thead style="background-color:#e5e7eb; font-weight:bold;">${tableHeader}</thead><tbody>${gradesHtml}</tbody></table>
+                    <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 14px;"><table style="width:100%; border-collapse:collapse; font-size:12pt;"><tr style="background-color:#e5e7eb; font-weight:bold;"><td style="border:1px solid black; padding:7px 10px; text-align:center;">Kokurikuler</td></tr><tr><td style="border:1px solid black; padding:9px 10px; text-align:justify; line-height:1.45;">${kokuText}</td></tr></table></div>
+                    <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 16px;"><table style="width:100%; border-collapse:collapse; font-size:12pt;"><tr style="background-color:#e5e7eb; font-weight:bold;"><td width="7%" style="border:1px solid black; padding:7px; text-align:center;">No.</td><td width="28%" style="border:1px solid black; padding:7px; text-align:center;">Ekstrakurikuler</td><td width="65%" style="border:1px solid black; padding:7px; text-align:center;">Keterangan</td></tr>${buildEkstraRows('8px 9px', '12pt')}</table></div>
+                    <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 16px;"><h4 style="font-weight:bold; margin-bottom:6px; font-size:12pt;">Ketidakhadiran</h4><table style="width:60%; border-collapse:collapse; font-size:12pt;"><tr><td width="65%" style="border:1px solid black; padding:7px 10px;">Sakit</td><td width="35%" style="border:1px solid black; padding:7px 10px; text-align:center; font-weight:bold;">${att.Sakit} hari</td></tr><tr><td width="65%" style="border:1px solid black; padding:7px 10px;">Izin</td><td width="35%" style="border:1px solid black; padding:7px 10px; text-align:center; font-weight:bold;">${att.Izin} hari</td></tr><tr><td width="65%" style="border:1px solid black; padding:7px 10px;">Alpa / Tanpa Keterangan</td><td width="35%" style="border:1px solid black; padding:7px 10px; text-align:center; font-weight:bold;">${att.Alpa} hari</td></tr></table></div>
+                    <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 22px;"><h4 style="font-weight:bold; font-size:12pt; margin-bottom:6px;">Catatan Wali Kelas</h4><div style="border:1px solid black; padding:12px 14px; min-height:70px; font-size:12pt; line-height:1.5; font-style:italic;">"${catatanText}"</div></div>
+                    <table class="rapot-keep-together" style="width:100%; text-align:center; font-size:12pt; margin-top:10px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid;">
+                        <tr><td width="36%" style="vertical-align: top;">Mengetahui,<br>Orang Tua / Wali<div style="height: 68px;"></div>_______________________</td><td width="28%"></td><td width="36%" style="vertical-align: top;">${printDateStr}<br>Wali Kelas ${cls}<div style="height: 68px;"></div><b><u>${waliData?waliData.name:'-'}</u></b><br>NIP. ${waliData?waliData.nip:'-'}</td></tr>
+                        <tr><td colspan="3" style="padding-top:22px; vertical-align: top;">Mengetahui,<br>Kepala Satuan Pendidikan<div style="height: 68px;"></div><b><u>${set.headmasterName}</u></b><br>NIP. ${set.headmasterNip}</td></tr>
+                    </table>
+                </div>
+            `;
         };
 
         window.getSingleRapotHTML = (student, cls, type = 'semester') => {
@@ -2555,11 +3128,9 @@
 
                     <div class="rapot-keep-together" style="page-break-inside: avoid; break-inside: avoid; margin-bottom: 22px;">
                         <h4 style="font-weight:bold; font-size:12pt; margin-bottom:6px;">Catatan Wali Kelas</h4>
-                        <div style="border:1px solid black; padding:12px 14px; min-height:70px; font-size:12pt; line-height:1.5; font-style:italic;">
-                            "${val('catatan')}"
-                        </div>
+                        <div style="border:1px solid black; padding:12px 14px; min-height:70px; font-size:12pt; line-height:1.5; font-style:italic;">"${val('catatan')}"</div>
                     </div>
-                    
+
                     <table class="rapot-keep-together" style="width:100%; text-align:center; font-size:12pt; margin-top:10px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid;">
                         <tr>
                             <td width="36%" style="vertical-align: top;">Mengetahui,<br>Orang Tua / Wali<div style="height: 68px;"></div>_______________________</td>
@@ -2573,23 +3144,47 @@
                 </div>
             `;
         };
-        
-        window.generateRapot = () => { 
+
+        window.generateRapot = async () => { 
+            const source = UI.val('rapot-archive-source') || 'ACTIVE';
             const sId = UI.val('rapot-student'); 
             const cls = UI.val('rapot-class'); 
             const type = UI.val('rapot-type');
             if(!sId) { UI.hide('rapot-preview'); return; } 
+
+            if (source !== 'ACTIVE') {
+                const meta = await loadArchiveMeta(source);
+                const clsData = await loadArchiveClassData(source, cls);
+                const archStd = clsData?.students?.find(s => s.id === sId);
+                if (!archStd) { UI.hide('rapot-preview'); return; }
+                UI.html('rapot-preview', getArchivedRapotHTML(archStd, cls, type, meta, clsData.wali));
+                UI.show('rapot-preview');
+                return;
+            }
+
             UI.html('rapot-preview', getSingleRapotHTML(appState.students.find(s => s.id === sId), cls, type)); 
             UI.show('rapot-preview'); 
         };
         
-        window.downloadWordRapot = () => { 
+        window.downloadWordRapot = async () => { 
+            const source = UI.val('rapot-archive-source') || 'ACTIVE';
             const sId = UI.val('rapot-student'); 
+            const cls = UI.val('rapot-class');
             const type = UI.val('rapot-type');
             if(!sId) return; 
             
-            const student = appState.students.find(s => s.id === sId);
-            let htmlContent = getSingleRapotHTML(student, UI.val('rapot-class'), type);
+            let student, htmlContent, fileSuffix = '';
+            if (source !== 'ACTIVE') {
+                const meta = await loadArchiveMeta(source);
+                const clsData = await loadArchiveClassData(source, cls);
+                student = clsData?.students?.find(s => s.id === sId);
+                if (!student) return;
+                htmlContent = getArchivedRapotHTML(student, cls, type, meta, clsData.wali);
+                fileSuffix = `_${(meta?.academicYear || '').replace(/[^a-zA-Z0-9]/g, '-')}_${meta?.semester || ''}`;
+            } else {
+                student = appState.students.find(s => s.id === sId);
+                htmlContent = getSingleRapotHTML(student, cls, type);
+            }
             
             let baseUrl = window.location.href.split('?')[0].split('#')[0];
             baseUrl = baseUrl.substring(0, baseUrl.lastIndexOf("/") + 1);
@@ -2619,16 +3214,25 @@
             const blob = new Blob(['\ufeff', fullHtml], {type: 'application/msword'}); 
             const link = document.createElement('a'); 
             link.href = URL.createObjectURL(blob); 
-            link.download = `Rapot_${type === 'mid' ? 'PTS_' : ''}${student.name.replace(/\s+/g, '_')}_Kelas_${UI.val('rapot-class')}.doc`; 
+            link.download = `Rapot_${type === 'mid' ? 'PTS_' : ''}${student.name.replace(/\s+/g, '_')}_Kelas_${cls}${fileSuffix}.doc`; 
             document.body.appendChild(link); 
             link.click(); 
             document.body.removeChild(link); 
         };
         
-        window.downloadAllWordRapot = () => {
+        window.downloadAllWordRapot = async () => {
+            const source = UI.val('rapot-archive-source') || 'ACTIVE';
             const cls = UI.val('rapot-class'); 
             const type = UI.val('rapot-type');
-            const stds = appState.students.filter(s => s.class === cls); 
+            let stds = [], meta = null, clsData = null, fileSuffix = '';
+            if (source !== 'ACTIVE') {
+                meta = await loadArchiveMeta(source);
+                clsData = await loadArchiveClassData(source, cls);
+                stds = clsData?.students || [];
+                fileSuffix = `_${(meta?.academicYear || '').replace(/[^a-zA-Z0-9]/g, '-')}_${meta?.semester || ''}`;
+            } else {
+                stds = appState.students.filter(s => s.class === cls);
+            }
             if(!stds.length) { UI.toast("Pilih kelas terlebih dahulu!", "error"); return; } 
             
             UI.toast("Merakit file Word massal...", "success");
@@ -2638,7 +3242,9 @@
             baseUrl = baseUrl.substring(0, baseUrl.lastIndexOf("/") + 1);
 
             stds.forEach((s, i) => {
-                let htmlContent = getSingleRapotHTML(s, cls, type);
+                let htmlContent = (source !== 'ACTIVE')
+                    ? getArchivedRapotHTML(s, cls, type, meta, clsData?.wali)
+                    : getSingleRapotHTML(s, cls, type);
                 
                 htmlContent = htmlContent.replace(/src="([^"]+)"/g, (match, src) => {
                     if (!src.startsWith('http') && !src.startsWith('data:')) {
@@ -2671,7 +3277,7 @@
             const blob = new Blob(['\ufeff', fullHtml], {type: 'application/msword'}); 
             const link = document.createElement('a'); 
             link.href = URL.createObjectURL(blob); 
-            link.download = `Semua_Rapot_${type === 'mid' ? 'PTS_' : ''}Kelas_${cls}.doc`; 
+            link.download = `Semua_Rapot_${type === 'mid' ? 'PTS_' : ''}Kelas_${cls}${fileSuffix}.doc`; 
             document.body.appendChild(link); 
             link.click(); 
             document.body.removeChild(link); 
@@ -2689,15 +3295,26 @@
             }, 500);
         };
         
-        window.printAllRapot = () => { 
+        window.printAllRapot = async () => { 
+            const source = UI.val('rapot-archive-source') || 'ACTIVE';
             const cls = UI.val('rapot-class'); 
             const type = UI.val('rapot-type');
-            const stds = appState.students.filter(s => s.class === cls); 
+            let stds = [], meta = null, clsData = null;
+            if (source !== 'ACTIVE') {
+                meta = await loadArchiveMeta(source);
+                clsData = await loadArchiveClassData(source, cls);
+                stds = clsData?.students || [];
+            } else {
+                stds = appState.students.filter(s => s.class === cls);
+            }
             if(!stds.length) { UI.toast("Pilih kelas terlebih dahulu!", "error"); return; } 
             
             let allHtml = '';
             stds.forEach((s, i) => {
-                allHtml += `<div class="cetak-satu-siswa" style="width:100%;">${getSingleRapotHTML(s, cls, type)}</div>`;
+                const oneHtml = (source !== 'ACTIVE')
+                    ? getArchivedRapotHTML(s, cls, type, meta, clsData?.wali)
+                    : getSingleRapotHTML(s, cls, type);
+                allHtml += `<div class="cetak-satu-siswa" style="width:100%;">${oneHtml}</div>`;
             });
 
             UI.html('rapot-preview', allHtml);
