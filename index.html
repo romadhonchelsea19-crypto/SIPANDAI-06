@@ -189,8 +189,22 @@
         ];
         const MAPEL_WALI_KELAS = SCHOOL_DATA.subjects.filter(s => !MAPEL_BIDANG_STUDI.includes(s));
 
+        // PELINDUNG ANTREAN NILAI ANTI-BENTROK (SAAT BANYAK GURU INPUT BERSAMAAN)
+        window.dirtyGradeKeys = {};
+        window.inFlightGradeKeys = {};
+        window.isSyncingFromCloud = false;
+        window.wrapGradesProxy = (obj = {}) => new Proxy(obj, {
+            set(target, prop, value) {
+                target[prop] = value;
+                if (!window.isSyncingFromCloud && typeof prop === 'string') {
+                    window.dirtyGradeKeys[prop] = true;
+                }
+                return true;
+            }
+        });
+
         window.appState = {
-            user: null, currentView: 'dashboard', students: [], teachers: [], grades: {}, descriptions: {}, thresholds: {}, sidebarOpen: false, attendance: {},
+            user: null, currentView: 'dashboard', students: [], teachers: [], grades: window.wrapGradesProxy({}), descriptions: {}, thresholds: {}, sidebarOpen: false, attendance: {},
             bukuSaku: {}, // TEMPAT PENYIMPANAN SEMENTARA RADAR BUKU SAKU
             archivesIndex: {}, // DAFTAR ARSIP RAPOR PER SEMESTER
             archiveCache: {},  // CACHE ARSIP YANG SUDAH DIBUKA
@@ -267,15 +281,21 @@
                 if (snap.exists()) {
                     const data = snap.data();
                     if(data.grades) {
-                        for(const k in data.grades) {
-                            if(appState.grades[k] === undefined) {
-                                appState.grades[k] = data.grades[k];
-                                const el = document.getElementById(`input_${k}`);
-                                if(el && document.activeElement !== el) {
-                                    el.value = data.grades[k];
-                                    const parts = k.split('_'); recalculateAverage(parts[0], parts[1]);
+                        window.isSyncingFromCloud = true;
+                        try {
+                            for(const k in data.grades) {
+                                if(window.dirtyGradeKeys[k] || window.inFlightGradeKeys[k]) continue;
+                                if(appState.grades[k] === undefined) {
+                                    appState.grades[k] = data.grades[k];
+                                    const el = document.getElementById(`input_${k}`);
+                                    if(el && document.activeElement !== el) {
+                                        el.value = data.grades[k];
+                                        const parts = k.split('_'); recalculateAverage(parts[0], parts[1]);
+                                    }
                                 }
                             }
+                        } finally {
+                            window.isSyncingFromCloud = false;
                         }
                     }
 
@@ -365,27 +385,63 @@
                 }
             });
 
-            // PANTAU LACI NILAI KHUSUS (sipandai06_grades)
+            // PANTAU LACI NILAI KHUSUS (sipandai06_grades) - ANTI RESET TABEL SAAT MENGETIK
             onSnapshot(gradesRef, (snap) => {
                 if (snap.exists() && snap.data().grades) {
                     const cloudGrades = snap.data().grades;
-                    for (const k in cloudGrades) {
-                        if (appState.grades[k] !== cloudGrades[k]) {
-                            appState.grades[k] = cloudGrades[k];
-                            const el = document.getElementById(`input_${k}`);
-                            if (el && document.activeElement !== el) {
-                                el.value = cloudGrades[k];
+                    let hasRemoteChange = false;
+                    window.isSyncingFromCloud = true;
+                    try {
+                        for (const k in cloudGrades) {
+                            // Jangan timpa sel yang sedang diketik atau sedang antre disimpan guru ini
+                            if (window.dirtyGradeKeys[k] || window.inFlightGradeKeys[k]) continue;
+                            if (appState.grades[k] !== cloudGrades[k]) {
+                                appState.grades[k] = cloudGrades[k];
+                                hasRemoteChange = true;
                                 const parts = k.split('_');
-                                if (parts.length >= 2) recalculateAverage(parts[0], parts[1]);
+                                const sId = parts[0];
+                                const sub = parts[1];
+                                const subjId = sub ? sub.replace(/[^a-zA-Z0-9]/g, '') : '';
+
+                                // Update sel di tabel Nilai Akademik secara halus tanpa mereset seluruh tabel
+                                const el = document.getElementById(`input_${k}`);
+                                if (el && document.activeElement !== el) {
+                                    el.value = cloudGrades[k];
+                                }
+
+                                // Update rata-rata Keaktifan & Sikap jika berubah
+                                if (parts[2] === 'aktif' && sId && sub) {
+                                    const avg = getKeaktifanAvg(sId, sub);
+                                    const disp1 = document.getElementById(`disp_aktif_${sId}_${subjId}`);
+                                    if (disp1) disp1.innerText = avg !== null ? avg : '-';
+                                    const disp2 = document.getElementById(`aktif_avg_${sId}_${subjId}`);
+                                    if (disp2) disp2.innerText = avg !== null ? avg : '-';
+                                    const inpAktif = document.querySelector(`#keaktifan-table-body input[data-s="${sId}"][data-sub="${sub}"][data-f="${parts[3]}"]`);
+                                    if (inpAktif && document.activeElement !== inpAktif) inpAktif.value = cloudGrades[k];
+                                } else if (parts[2] === 'sikap' && sId && sub) {
+                                    const avg = getSikapAvg(sId, sub);
+                                    const disp1 = document.getElementById(`disp_sikap_${sId}_${subjId}`);
+                                    if (disp1) disp1.innerText = avg !== null ? avg : '-';
+                                    const disp2 = document.getElementById(`sikap_avg_${sId}_${subjId}`);
+                                    if (disp2) disp2.innerText = avg !== null ? avg : '-';
+                                    const inpSikap = document.querySelector(`#sikap-table-body input[data-s="${sId}"][data-sub="${sub}"][data-f="${parts[3]}"]`);
+                                    if (inpSikap && document.activeElement !== inpSikap) inpSikap.value = cloudGrades[k];
+                                } else if (sId && parts.length === 2) {
+                                    const inpNon = document.querySelector(`#non-akademik-table-body [data-s="${sId}"][data-f="${parts[1]}"]`);
+                                    if (inpNon && document.activeElement !== inpNon) inpNon.value = cloudGrades[k];
+                                }
+
+                                if (sId && sub && SCHOOL_DATA.subjects.includes(sub)) {
+                                    recalculateAverage(sId, sub);
+                                }
                             }
                         }
+                    } finally {
+                        window.isSyncingFromCloud = false;
                     }
-                    if (appState.user) {
-                        if (appState.currentView === 'input-nilai') loadGradeTable();
-                        if (appState.currentView === 'nilai-keaktifan') loadKeaktifanTable();
-                        if (appState.currentView === 'nilai-sikap') loadSikapTable();
+
+                    if (hasRemoteChange && appState.user) {
                         if (appState.currentView === 'rekapitulasi') loadRekapTable();
-                        if (appState.currentView === 'non-akademik') loadNonAkademikTable();
                         if (appState.currentView === 'rapot') generateRapot();
                     }
                 }
@@ -422,8 +478,56 @@
             });
         }
 
-        // 🚀 SISTEM PENYIMPANAN CERDAS (LACI TERPISAH ANTI PENUH 1 MB)
+        // 🚀 SISTEM PENYIMPANAN CERDAS (LACI TERPISAH + KIRIM PER-SEL ANTI TIMPA)
         window.saveTimer = null;
+        window.flushDirtyGrades = async () => {
+            if (!db) return;
+            const keysToSave = Object.keys(window.dirtyGradeKeys);
+            if (keysToSave.length === 0) return;
+
+            const ind = document.getElementById('cloud-sync-indicator');
+            if(ind) { ind.classList.remove('hidden'); ind.innerHTML = '<i class="fas fa-sync fa-spin text-blue-500"></i> Menyimpan...'; }
+
+            const gradesRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_grades', 'data');
+            const batchPayload = {};
+            keysToSave.forEach(k => {
+                batchPayload[k] = appState.grades[k];
+                window.inFlightGradeKeys[k] = true;
+                delete window.dirtyGradeKeys[k];
+            });
+
+            try {
+                await setDoc(gradesRef, { grades: batchPayload }, { merge: true });
+                keysToSave.forEach(k => { delete window.inFlightGradeKeys[k]; });
+                // Jika ada ketikan susulan saat proses kirim berlangsung, jadwalkan kirim berikutnya
+                if (Object.keys(window.dirtyGradeKeys).length > 0) {
+                    clearTimeout(window.saveTimer);
+                    window.saveTimer = setTimeout(() => window.flushDirtyGrades(), 800);
+                } else if (ind) {
+                    ind.innerHTML = '<i class="fas fa-cloud-check text-emerald-500"></i> Tersimpan';
+                    setTimeout(() => ind.classList.add('hidden'), 2500);
+                }
+            } catch(e) {
+                console.error("Save error", e);
+                keysToSave.forEach(k => {
+                    delete window.inFlightGradeKeys[k];
+                    window.dirtyGradeKeys[k] = true;
+                });
+                if(ind) ind.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500"></i> Gagal';
+            }
+        };
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                clearTimeout(window.saveTimer);
+                window.flushDirtyGrades();
+            }
+        });
+        window.addEventListener('pagehide', () => {
+            clearTimeout(window.saveTimer);
+            window.flushDirtyGrades();
+        });
+
         window.saveDataToCloud = async (dataType = 'all') => {
             if (!db) return; 
 
@@ -434,18 +538,10 @@
             const gradesRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_grades', 'data');
             const descRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_descriptions', 'data');
 
-            // JIKA MENYIMPAN NILAI: Simpan ke laci khusus sipandai06_grades dengan jeda 1.5 detik
+            // JIKA MENYIMPAN NILAI: Hanya kirim sel yang baru diubah oleh guru ini (jeda 900ms)
             if (dataType === 'grades') {
                 clearTimeout(window.saveTimer);
-                window.saveTimer = setTimeout(async () => {
-                    try {
-                        await setDoc(gradesRef, { grades: appState.grades }, { merge: true });
-                        if(ind) { ind.innerHTML = '<i class="fas fa-cloud-check text-emerald-500"></i> Tersimpan'; setTimeout(()=> ind.classList.add('hidden'), 2500); }
-                    } catch(e) {
-                        console.error("Save error", e);
-                        if(ind) ind.innerHTML = '<i class="fas fa-exclamation-triangle text-red-500"></i> Gagal';
-                    }
-                }, 1500);
+                window.saveTimer = setTimeout(() => window.flushDirtyGrades(), 900);
             }
             // JIKA MENYIMPAN DESKRIPSI / AMBANG BATAS: Simpan ke laci khusus sipandai06_descriptions
             else if (dataType === 'descriptions' || dataType === 'thresholds') {
@@ -554,6 +650,10 @@
         initCloudApp();
 
         window.switchView = (viewName) => {
+            if (Object.keys(window.dirtyGradeKeys || {}).length > 0) {
+                clearTimeout(window.saveTimer);
+                window.flushDirtyGrades();
+            }
             appState.currentView = viewName;
             document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('.nav-item').forEach(el => {
@@ -2335,7 +2435,9 @@
                 async () => {
                     UI.showLoading();
                     try {
-                        appState.grades = {};
+                        window.dirtyGradeKeys = {};
+                        window.inFlightGradeKeys = {};
+                        appState.grades = window.wrapGradesProxy({});
                         const gradesRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06_grades', 'data');
                         const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sipandai06', 'appState');
                         await setDoc(gradesRef, { grades: {} });
@@ -2478,7 +2580,9 @@
         window.resetDatabase = () => { 
             UI.confirm('🚨 PERINGATAN BERBAHAYA! 🚨<br><br>Tindakan ini akan MENGHAPUS PERMANEN seluruh nama siswa dan nilai. Yakin ingin melanjutkan?', () => {
                 appState.students = []; 
-                appState.grades = {}; 
+                window.dirtyGradeKeys = {};
+                window.inFlightGradeKeys = {};
+                appState.grades = window.wrapGradesProxy({}); 
                 saveDataToCloud('all'); 
                 UI.toast('Database Dikosongkan!', 'success'); 
                 setTimeout(() => window.location.reload(), 1500);
